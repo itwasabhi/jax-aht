@@ -13,7 +13,7 @@ from agents.lbf.random_agent import RandomAgent
 from agents.lbf.sequential_fruit_agent import SequentialFruitAgent
 from agents.lbf.entitled_agent import EntitledAgent
 from agents.lbf.greedy_heuristic_agent import GreedyHeuristicAgent
-from common.save_load_utils import REPO_PATH
+from common.save_load_utils import resolve_path
 
 
 class LBFBCLSTMPolicyWrapper(AgentPolicy):
@@ -21,10 +21,7 @@ class LBFBCLSTMPolicyWrapper(AgentPolicy):
 
     def __init__(self, weight_file: str, greedy: bool = True):
         yaml_path = weight_file.rsplit('.', 1)[0] + '.yaml'
-        abs_yaml_path = (
-            yaml_path if os.path.isabs(yaml_path)
-            else os.path.join(REPO_PATH, yaml_path)
-        )
+        abs_yaml_path = resolve_path(yaml_path)
         with open(abs_yaml_path) as config_file:
             saved_config = yaml.safe_load(config_file)
 

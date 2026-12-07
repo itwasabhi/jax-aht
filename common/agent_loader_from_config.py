@@ -25,7 +25,7 @@ from agents.hanabi.agent_policy_wrappers import (
     HanabiOBLPolicyWrapper, HanabiBCLSTMPolicyWrapper,
     HanabiInternalPolicyWrapper, HanabiCautiousPolicyWrapper,
 )
-from common.save_load_utils import load_checkpoints, REPO_PATH
+from common.save_load_utils import load_checkpoints, resolve_path
 from envs.overcooked.augmented_layouts import augmented_layouts
 
 log = logging.getLogger(__name__)
@@ -33,14 +33,14 @@ logging.basicConfig(level=logging.INFO)
 
 
 def _validate_teammate_path(path: str) -> str:
-    """Validate checkpoint path and fail fast if it does not exist."""
-    resolved_path = path if os.path.isabs(path) else os.path.join(REPO_PATH, path)
+    """Resolve a checkpoint path (see resolve_path) and fail fast if it does not exist."""
+    resolved_path = resolve_path(path)
     if not os.path.exists(resolved_path):
         raise FileNotFoundError(
-            f"Checkpoint path does not exist: {path}. "
+            f"Checkpoint path does not exist: {path} (resolved to {resolved_path}). "
             "Use the new eval_teammates/... layout."
         )
-    return path
+    return resolved_path
 
 
 def process_idx_list(idx_list):

@@ -1,7 +1,13 @@
 """Download the evaluation and validation teammate data from Hugging Face.
 
-By default only files that are missing locally are downloaded; pass --force to
-re-download everything.
+Data lands under $JAXAHT_DATA_DIR (default: the repo root), the same root the
+loaders resolve eval_teammates/... and val_teammates/... config paths against.
+Nothing goes through the global Hugging Face cache. By default only files that are missing locally are downloaded; pass
+--force to re-download everything. --task restricts the download to the teammates
+one task needs:
+
+    python download_eval_data.py                                   # everything, into the repo
+    JAXAHT_DATA_DIR=/scratch/me/jaxaht python download_eval_data.py --task overcooked-v1/cramped_room
 """
 
 import argparse
@@ -14,6 +20,8 @@ from huggingface_hub import hf_hub_download, list_repo_files
 
 DEFAULT_REPO_ID = "jaxaht/eval-teammates"
 VAL_REPO_ID = "jaxaht/val-teammates"
+DATA_DIR_ENV = "JAXAHT_DATA_DIR"  # keep in sync with common/save_load_utils.py
+REPO_PATH = os.path.dirname(os.path.abspath(__file__))
 
 # name -> (kind, remote name, local destination, repo id)
 DATA_FILES = {
@@ -43,6 +51,28 @@ DATA_FILES = {
     ),
     "mini_hanabi_val_teammates": ("dir", "mini_hanabi", "val_teammates/", VAL_REPO_ID),
 }
+
+# task (as in evaluation/configs/task, matched by prefix) -> DATA_FILES entries it evaluates against
+TASK_DATA = {
+    "overcooked-v1/": ["overcooked-v1_teammates", "overcooked-v1_val_teammates"],
+    "lbf/lbf_7x7": ["lbf_teammates", "lbf_val_teammates"],
+    "lbf/lbf_12x12": ["lbf_12x12_teammates", "lbf_12x12_val_teammates"],
+    "hanabi": ["hanabi_teammates"],
+    "mini-hanabi": ["mini_hanabi_teammates", "mini_hanabi_val_teammates"],
+}
+
+
+def data_root() -> str:
+    """Where downloads go: $JAXAHT_DATA_DIR, else the repo root (as in common/save_load_utils.py)."""
+    return os.path.abspath(os.path.expanduser(os.environ.get(DATA_DIR_ENV) or REPO_PATH))
+
+
+def datasets_for_task(task: str) -> list[str]:
+    """The DATA_FILES entries holding the heldout/validation teammates of `task`."""
+    for prefix, names in TASK_DATA.items():
+        if task.startswith(prefix):
+            return names
+    raise ValueError(f"No teammate data known for task '{task}'. Known: {sorted(TASK_DATA)}")
 
 
 def _move_tree(source_dir: str, destination_dir: str, force: bool) -> tuple[int, int]:
@@ -79,11 +109,11 @@ def download_and_unzip_hf_file(
     print(f"Starting download & extraction: {repo_id}/{filename} -> {destination_dir}")
     os.makedirs(destination_dir, exist_ok=True)
 
-    archive_path = hf_hub_download(
-        repo_id=repo_id, filename=filename, repo_type="dataset", force_download=force
-    )
-
-    with tempfile.TemporaryDirectory() as temp_dir:
+    with tempfile.TemporaryDirectory() as download_dir, tempfile.TemporaryDirectory() as temp_dir:
+        # Download into a throwaway dir rather than the global HF cache.
+        archive_path = hf_hub_download(
+            repo_id=repo_id, filename=filename, repo_type="dataset", local_dir=download_dir
+        )
         with zipfile.ZipFile(archive_path) as archive:
             archive.extractall(temp_dir)
 
@@ -158,8 +188,9 @@ def download_hf_directory(
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Download evaluation/validation teammate data from Hugging Face. "
-        "By default, files already present locally are skipped."
+        description=f"Download evaluation/validation teammate data from Hugging Face into "
+        f"${DATA_DIR_ENV} (default: the repo root). By default, files already present "
+        "locally are skipped."
     )
     parser.add_argument(
         "-f",
@@ -167,10 +198,26 @@ def main() -> int:
         action="store_true",
         help="Re-download everything, overwriting files that are already present locally.",
     )
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument(
+        "--task",
+        help="Only download the teammates this task is evaluated against, "
+        "e.g. overcooked-v1/cramped_room, lbf/lbf_12x12, mini-hanabi.",
+    )
+    selection.add_argument(
+        "--only", nargs="+", choices=sorted(DATA_FILES), metavar="NAME",
+        help=f"Only download these entries: {', '.join(DATA_FILES)}.",
+    )
     args = parser.parse_args()
 
+    names = datasets_for_task(args.task) if args.task else args.only or list(DATA_FILES)
+    data_dir = data_root()
+    print(f"Downloading {', '.join(names)} into {data_dir}")
+
     failed = []
-    for name, (kind, remote_name, destination_dir, repo_id) in DATA_FILES.items():
+    for name in names:
+        kind, remote_name, destination_dir, repo_id = DATA_FILES[name]
+        destination_dir = os.path.join(data_dir, destination_dir)
         download = (
             download_and_unzip_hf_file if kind == "zip" else download_hf_directory
         )

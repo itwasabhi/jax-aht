@@ -15,6 +15,21 @@ logger.setLevel(logging.ERROR)
 # compute path to repo root by using this file's path
 REPO_PATH = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+# Relative checkpoint/weights paths in configs (e.g. eval_teammates/...) resolve against
+# $JAXAHT_DATA_DIR, so the downloaded data can live outside the repo (e.g. on a cluster).
+DATA_DIR_ENV = "JAXAHT_DATA_DIR"
+
+
+def data_dir():
+    """Root for relative checkpoint/weights paths: $JAXAHT_DATA_DIR, else the repo root."""
+    return os.path.abspath(os.path.expanduser(os.environ.get(DATA_DIR_ENV) or REPO_PATH))
+
+
+def resolve_path(path):
+    """Absolute path for a checkpoint/weights path from a config (absolute paths are kept)."""
+    return os.path.join(data_dir(), path)
+
+
 def save_train_run(out, savedir, savename):
     '''Save train run as orbax checkpoint. 
     Orbax requires absolute paths, so we compute the absolute path to the repo root.'''
@@ -84,8 +99,7 @@ def load_checkpoints(path, ckpt_key="checkpoints", custom_loader_cfg: dict=None)
 def _load_partial(path, ckpt_key):
     '''Load only a single top-level key from an orbax checkpoint, avoiding OOM
     from loading the entire pytree (e.g. skipping metrics).'''
-    if not os.path.isabs(path):
-        path = os.path.join(REPO_PATH, path)
+    path = resolve_path(path)
 
     checkpointer = orbax.checkpoint.PyTreeCheckpointer()
     cpu_sharding = jax.sharding.SingleDeviceSharding(jax.devices('cpu')[0])
@@ -111,9 +125,7 @@ def _load_partial(path, ckpt_key):
 def load_train_run(path):
     '''Load checkpoints from orbax checkpoint. 
     Orbax requires absolute paths, so we compute the absolute path to the repo root.'''
-    # determine whether path is relative or absolute
-    if not os.path.isabs(path):
-        path = os.path.join(REPO_PATH, path)
+    path = resolve_path(path)
     # load the checkpoint
     checkpointer = orbax.checkpoint.PyTreeCheckpointer()
     def _restore_with_numpy_args():
@@ -167,6 +179,6 @@ def load_checkpoints_from_pickle(path, ckpt_key="checkpoints"):
     return out[ckpt_key]
 
 def load_train_run_from_pickle(path):
-    with open(path, "rb") as f:
+    with open(resolve_path(path), "rb") as f:
         out = pickle.load(f)
     return out
