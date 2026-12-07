@@ -15,7 +15,8 @@ from envs import make_env
 from envs.log_wrapper import LogWrapper
 from marl.ippo import make_train as make_ppo_train
 from common.plot_utils import get_metric_names
-from common.save_load_utils import save_train_run
+from common.save_load_utils import save_train_run, save_intermediate_populations
+from evaluation.intermediate_xp import run_intermediate_xp
 
 log = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
@@ -84,6 +85,11 @@ def run_fcp(config, wandb_logger):
     # on long runs. Same pattern as teammate_generation/train_ego.py.
     savedir = hydra.core.hydra_config.HydraConfig.get().runtime.output_dir
     out_savepath = save_train_run(out, savedir, savename="saved_train_run")
+    if config["local_logger"].get("save_intermediate_pops", True):
+        save_intermediate_populations(out, savedir, "fcp")
+    if algorithm_config.get("LOG_INTERMEDIATE_XP", True):
+        run_intermediate_xp("fcp", {"checkpoints": out["checkpoints"]}, partner_population.policy_cls,
+                            env, config, savedir, wandb_logger)
     log_metrics(config, out, wandb_logger, out_savepath)
 
     return flattened_partner_params, partner_population

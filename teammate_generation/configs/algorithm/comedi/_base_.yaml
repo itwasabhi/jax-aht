@@ -35,3 +35,5 @@ ego_train_algorithm:
   VF_COEF: 0.5
   MAX_GRAD_NORM: 1.0
   ANNEAL_LR: true
+LOG_INTERMEDIATE_XP: true # save an XP matrix between intermediate (checkpointed) agents
+INTERMEDIATE_XP_EPISODES: 16

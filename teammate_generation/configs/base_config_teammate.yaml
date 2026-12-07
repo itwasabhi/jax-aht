@@ -51,4 +51,5 @@ logger:
 # Local logger
 local_logger:
   save_train_out: true
+  save_intermediate_pops: true # always keep intermediate populations on disk
   save_eval_out: true

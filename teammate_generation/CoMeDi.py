@@ -27,7 +27,8 @@ from agents.population_buffer import BufferedPopulation
 from agents.population_interface import AgentPopulation
 from common.plot_utils import get_metric_names
 from common.run_episodes import run_episodes
-from common.save_load_utils import save_train_run
+from common.save_load_utils import save_train_run, save_intermediate_populations
+from evaluation.intermediate_xp import run_intermediate_xp
 from envs import make_env
 from envs.log_wrapper import LogEnvState, LogWrapper
 from marl.ippo import make_train as make_ppo_train
@@ -1734,8 +1735,16 @@ def run_comedi(config, wandb_logger):
     # Save FIRST so the checkpoint survives even if metric logging OOMs.
     savedir = hydra.core.hydra_config.HydraConfig.get().runtime.output_dir
     out_savepath = save_train_run(out, savedir, savename="saved_train_run")
-    log_metrics(config, out, wandb_logger, metric_names, out_savepath)
     partner_params, partner_population = get_comedi_population(config, out, env)
+    if config["local_logger"].get("save_intermediate_pops", True):
+        save_intermediate_populations(out, savedir, "comedi")
+    if algorithm_config.get("LOG_INTERMEDIATE_XP", True):
+        run_intermediate_xp(
+            "comedi",
+            {"checkpoints_conf": out["checkpoints_conf"], "final_params_conf": out["final_params_conf"]},
+            partner_population.policy_cls, env, config, savedir, wandb_logger,
+        )
+    log_metrics(config, out, wandb_logger, metric_names, out_savepath)
     return partner_params, partner_population
 
 

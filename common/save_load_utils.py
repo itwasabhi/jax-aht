@@ -32,6 +32,21 @@ def save_train_run(out, savedir, savename):
     checkpointer.save(savepath, out, save_args=save_args)
     return savepath
 
+def save_intermediate_populations(out, savedir, alg):
+    '''Save only the intermediate (per-checkpoint) agents of a teammate generation run,
+    so they persist even when the full saved_train_run is deleted after logging.
+    Returns (savepath, subtree).'''
+    if alg == "fcp":
+        subtree = {"checkpoints": out["checkpoints"]}
+    elif alg == "comedi":
+        subtree = {
+            "checkpoints_conf": out["checkpoints_conf"],
+            "final_params_conf": out["final_params_conf"],  # slot 0 is the warmup agent
+        }
+    else:
+        raise ValueError(f"Unknown algorithm {alg}")
+    return save_train_run(subtree, savedir, savename="intermediate_populations"), subtree
+
 def load_checkpoints(path, ckpt_key="checkpoints", custom_loader_cfg: dict=None):
     '''Load checkpoints from orbax checkpoint.
     Orbax requires absolute paths, so we compute the absolute path to the repo root.'''
