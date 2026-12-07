@@ -1,3 +1,6 @@
+import csv
+import json
+
 import numpy as np
 import pytest
 from babydag import Plan
@@ -32,7 +35,7 @@ def test_baseline_replicates_and_eval(tmp_path):
 
     plan = build_plan(Baseline, {"num_seeds": 2, "methods": ["fcp"]}, seed=0, root=tmp_path)
     stages = {s.name: s for s in plan.stages}
-    assert set(stages) == {"eval_data"} | {
+    assert set(stages) == {"eval_data", "analysis"} | {
         f"fcp:seed_{i}:{st}" for i in (0, 1) for st in ("partners", "ego", "eval")}
     assert "download_eval_data.py --task overcooked-v1/cramped_room" in stages["eval_data"].cmds[0]
     # each replicate is its own chain with its own seeds; eval waits on its ego and the data
@@ -43,10 +46,12 @@ def test_baseline_replicates_and_eval(tmp_path):
     assert f"ego_agent.spec={plan.dir('fcp', 'seed_0', 'ego')}/ego" in eval_cmd
     seeds = [stages[f"fcp:seed_{i}:partners"].cmds[0].split("TRAIN_SEED=")[1] for i in (0, 1)]
     assert seeds[0] != seeds[1]
+    assert stages["analysis"].deps == ["fcp:seed_0:eval", "fcp:seed_1:eval"]
+    assert f"--out {plan.dir('results')}" in stages["analysis"].cmds[0]
 
     plan = build_plan(Baseline, {"download_data": False, "methods": ["fcp"]}, seed=0, root=tmp_path)
     assert {s.name for s in plan.stages} == {
-        "fcp:seed_0:partners", "fcp:seed_0:ego", "fcp:seed_0:eval"}
+        "fcp:seed_0:partners", "fcp:seed_0:ego", "fcp:seed_0:eval", "analysis"}
 
 
 def test_baseline_default_methods(tmp_path):
@@ -62,6 +67,8 @@ def test_baseline_default_methods(tmp_path):
         assert {f"{m}:seed_0:train", f"{m}:seed_0:eval"} <= set(stages)
         assert stages[f"{m}:seed_0:eval"].deps == [f"{m}:seed_0:train", "eval_data"]
         assert f"ego_agent.spec={plan.dir(m, 'seed_0', 'train')}/ego" in stages[f"{m}:seed_0:eval"].cmds[0]
+    assert stages["analysis"].deps == [f"{m}:seed_0:eval" for m in ("fcp", "comedi", "cole", "trajedi")]
+    assert "--methods fcp,comedi,cole,trajedi" in stages["analysis"].cmds[0]
 
     with pytest.raises(ValueError, match="Unknown methods"):
         build_plan(Baseline, {"methods": ["nope"]}, seed=0, root=tmp_path)
@@ -89,6 +96,40 @@ def test_open_ended_recipe(tmp_path):
     assert "algorithm=cole/overcooked-v1/cramped_room run_heldout_eval=false" in stage.cmds[0]
     with pytest.raises(ValueError, match="No cole config"):
         RECIPES["cole"](Plan(tmp_path, seed=0), "overcooked-v1/no_such_layout")
+
+
+def test_analysis_on_synthetic_results(tmp_path):
+    from experiments_e2e.analysis import analyze
+
+    partners = ["a (0)", "b"]
+    rng = np.random.default_rng(0)
+    data = {}
+    for m, n_egos in (("fcp", 2), ("cole", 1)):
+        for s in range(2):
+            d = tmp_path / m / f"seed_{s}" / "eval"
+            d.mkdir(parents=True)
+            x = rng.uniform(0, 1, (n_egos, len(partners), 4, 2))
+            data[(m, s)] = x
+            (d / "heldout_eval_metrics").mkdir()
+            (d / "heldout_eval_info.json").write_text(json.dumps(
+                {"heldout_names": partners, "task": "overcooked-v1/cramped_room", "normalized": True}))
+    (tmp_path / "cole" / "seed_2").mkdir()  # an unfinished replicate
+
+    def loader(path):
+        m, s = path.parts[-4], int(path.parts[-3].split("_")[1])
+        return {"base_return": data[(m, s)], "returned_episode_returns": data[(m, s)]}
+
+    out = analyze(tmp_path, methods=["fcp", "cole"], loader=loader)
+    for f in ("README.md", "summary.csv", "summary.md", "per_partner.csv",
+              "aggregate_base_return.png", "per_partner_heatmap_base_return.png",
+              "performance_profile_base_return.png", "per_seed_base_return.png"):
+        assert (out / f).exists(), f
+    rows = {(r["method"], r["metric"]): r for r in csv.DictReader(open(out / "summary.csv"))}
+    fcp_mean = np.concatenate([data[("fcp", s)] for s in (0, 1)]).mean()
+    assert float(rows[("fcp", "base_return")]["mean"]) == pytest.approx(fcp_mean)
+    assert rows[("cole", "base_return")]["num_egos"] == "2"
+    assert rows[("cole", "base_return")]["missing_replicates"] == "seed_2"
+    assert "a (0)" in (out / "per_partner.csv").read_text()
 
 
 def test_save_ego_round_trip(tmp_path):

@@ -14,7 +14,8 @@ just call the repo's existing scripts, and all hyperparameters come from their y
 training seeds are derived from the pipeline seed (the positional `0`) and the replicate index, so a different
 pipeline seed gives a fresh set of N replicates.
 
-Outputs: `$BABYDAG_ROOT/Baseline/Baseline_<pipeline seed>/<method>/seed_<i>/<stage>` (default `~/data/jaxaht`). The babydag root only holds experiment outputs. Downloaded
+Outputs: `$BABYDAG_ROOT/Baseline/Baseline_<pipeline seed>/<method>/seed_<i>/<stage>` (default `~/data/jaxaht`), and
+the comparison in `.../Baseline_<pipeline seed>/results`. The babydag root only holds experiment outputs. Downloaded
 data lives in `$JAXAHT_DATA_DIR` (default: the repo root): the `eval_data` stage fetches the task's heldout/validation
 teammates there, skipping files already present, and the loaders resolve `eval_teammates/...`/`val_teammates/...`
 config paths against it. Set it wherever jobs run. If compute nodes are offline, pass `--download_data false` and run
@@ -29,6 +30,8 @@ config paths against it. Set it wherever jobs run. If compute nodes are offline,
 - `eval` (`evaluation/run.py --config-name heldout_ego ego_agent.spec=<run>/ego`) plays every ego of the run against
   the task's heldout teammates and saves `heldout_eval_metrics` + `heldout_eval_info.json`. It also waits on `eval_data`.
 
+Then one `analysis` stage (after every eval) runs `python -m experiments_e2e.analysis <exp dir>`.
+
 ## The ego output
 
 Every training script (`ego_agent_training/run.py`, `teammate_generation/run.py` with `train_ego=true`,
@@ -37,6 +40,16 @@ Every training script (`ego_agent_training/run.py`, `teammate_generation/run.py`
 architecture config). `load_ego_spec(<run dir>/ego)` returns an agent config for `initialize_rl_agent_from_config`,
 and `evaluation/run.py ... ego_agent.spec=<run dir>/ego` evaluates it. COLE's ego is its selected population member;
 ROTATE/minimax save the ego from the last open-ended iteration.
+
+## Results
+
+`results/README.md` summarizes everything: a table of mean and IQM (95% stratified bootstrap CIs, each ego a run,
+heldout partners as tasks) per method and metric, then per metric: an aggregate plot, a methods x heldout-partners
+heatmap, a performance profile and a per-replicate plot. Raw numbers are in `summary.csv` and `per_partner.csv`.
+Scores are normalized per partner by its performance bounds (1 ~ best-response return) unless the eval disabled it.
+The analysis also runs by hand on partial results (missing replicates are reported):
+
+    uv run python -m experiments_e2e.analysis ~/data/jaxaht/Baseline/Baseline_0
 
 ## Add a method
 
