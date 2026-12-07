@@ -12,6 +12,9 @@ label: ""
 name: ${TASK_NAME}/heldout_ego_eval/${label}
 
 ego_agent:
+  # spec: <run dir>/ego -- an ego saved by any training script (save_ego). When set, it defines the
+  # agent (path/actor_type/ckpt_key/idx_list below are ignored); keys like test_mode still apply.
+  spec: null
   # provide any necessary args to initialize the agent here
   # ex) S5_ACTOR_CRITIC_HIDDEN_DIM: 64
   # defaults for each actor type will be used if no args are provided

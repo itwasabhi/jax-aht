@@ -47,6 +47,67 @@ def save_train_run(out, savedir, savename):
     checkpointer.save(savepath, out, save_args=save_args)
     return savepath
 
+
+EGO_DIRNAME = "ego"
+EGO_SPEC_FILE = "agent.yaml"
+EGO_PARAMS_NAME = "params"
+_SPEC_RESERVED = ("path", "ckpt_key", "idx_list", "custom_loader")
+
+
+def _spec_value(v):
+    """(ok, plain python value) for the ego spec yaml; only scalars and lists of scalars are kept."""
+    if isinstance(v, np.generic):
+        v = v.item()
+    if v is None or isinstance(v, (bool, int, float, str)):
+        return True, v
+    if isinstance(v, (list, tuple)) and all(isinstance(x, (bool, int, float, str)) for x in v):
+        return True, list(v)
+    return False, None
+
+
+def save_ego(savedir, ego_params, init_ego_params, agent_config):
+    """Saves an ego in the standard format every training script outputs: `<savedir>/ego/`.
+
+    `ego/params` holds `{"final_params": params}` with ONE leading axis of egos (any leading axes of
+    `ego_params` beyond `init_ego_params`' shapes are flattened into it). `ego/agent.yaml` is the agent
+    config that rebuilds the network with `initialize_rl_agent_from_config`: `actor_type` plus the scalar
+    keys of `agent_config` (S5 sizes, ACTIVATION, hidden dims, ...). Load it back with
+    `load_ego_spec(<savedir>/ego)`. Returns the ego dir.
+    """
+    import yaml
+
+    assert "actor_type" in agent_config, "agent_config must include 'actor_type'."
+    params = jax.tree.map(
+        lambda x, y: np.asarray(x).reshape((-1,) + tuple(np.shape(y))), ego_params, init_ego_params
+    )
+    if not os.path.isabs(savedir):
+        savedir = os.path.join(REPO_PATH, savedir)
+    ego_dir = os.path.join(savedir, EGO_DIRNAME)
+    save_train_run({"final_params": params}, ego_dir, savename=EGO_PARAMS_NAME)
+
+    spec = {}
+    for k, v in agent_config.items():
+        ok, v = _spec_value(v)
+        if ok and k not in _SPEC_RESERVED:
+            spec[k] = v
+    spec.update(ckpt_key="final_params", idx_list=None,
+                num_egos=int(jax.tree.leaves(params)[0].shape[0]))
+    with open(os.path.join(ego_dir, EGO_SPEC_FILE), "w") as f:
+        yaml.safe_dump(spec, f, sort_keys=True)
+    return ego_dir
+
+
+def load_ego_spec(ego_dir):
+    """Agent config (for `initialize_rl_agent_from_config`) of an ego saved by `save_ego`."""
+    import yaml
+
+    ego_dir = resolve_path(ego_dir)
+    with open(os.path.join(ego_dir, EGO_SPEC_FILE)) as f:
+        spec = yaml.safe_load(f)
+    spec["path"] = os.path.join(ego_dir, EGO_PARAMS_NAME)
+    return spec
+
+
 def save_intermediate_populations(out, savedir, alg):
     '''Save only the intermediate (per-checkpoint) agents of a teammate generation run,
     so they persist even when the full saved_train_run is deleted after logging.

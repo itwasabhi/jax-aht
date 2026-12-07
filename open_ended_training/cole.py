@@ -1533,7 +1533,13 @@ def run_cole(config, wandb_logger):
         out["final_params"],
     )
 
-    return ego_policy, best_ego_params, init_ego_params
+    # The ego is the selected population member (per seed); record which one in the ego spec.
+    ego_agent_config = {
+        **algorithm_config,
+        "actor_type": algorithm_config["ACTOR_TYPE"],
+        "COLE_BEST_AGENT_IDX": [int(i) for i in np.array(best_is)],
+    }
+    return ego_policy, best_ego_params, init_ego_params, ego_agent_config
 
 
 def log_metrics_intermediate(metric, logger):

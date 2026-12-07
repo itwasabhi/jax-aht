@@ -883,7 +883,8 @@ def run_ego_training(config, wandb_logger):
     metric_names = get_metric_names(config["ENV_NAME"])
     log_metrics(config, out, wandb_logger, metric_names)
 
-    return out["final_params"], ego_policy, init_ego_params
+    ego_agent_config = {**algorithm_config, "actor_type": "liam"}
+    return out["final_params"], ego_policy, init_ego_params, ego_agent_config
 
 
 def log_metrics(config, train_out, logger, metric_names: tuple):

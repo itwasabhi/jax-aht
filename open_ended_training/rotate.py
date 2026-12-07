@@ -2659,4 +2659,9 @@ def run_rotate(config, wandb_logger):
         config, wandb_logger, (teammate_outs, ego_outs), metric_names, live_logged=True
     )
 
-    return ego_policy, ego_params, init_ego_params
+    ego_agent_config = {
+        **ego_config,
+        "actor_type": ego_config.get("ACTOR_TYPE", "s5"),
+        "POLICY_INPUT_DIM": aug_obs_dim,
+    }
+    return ego_policy, ego_params, init_ego_params, ego_agent_config

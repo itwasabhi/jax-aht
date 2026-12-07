@@ -12,7 +12,7 @@ from envs.log_wrapper import LogWrapper
 from ego_agent_training.ppo_ego import train_ppo_ego_agent
 from ego_agent_training.utils import initialize_ego_agent
 from common.plot_utils import get_metric_names, get_stats
-from common.save_load_utils import save_train_run
+from common.save_load_utils import save_ego, save_train_run
 
 log = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
@@ -76,6 +76,9 @@ def train_ego_agent(config, logger, partner_params, partner_population):
     savedir = hydra.core.hydra_config.HydraConfig.get().runtime.output_dir
     out_savepath = save_train_run(out, savedir, savename="ego_train_run")
     log.info(f"Saved ego checkpoint to {out_savepath}")
+    # Standard ego output (<run dir>/ego), loadable via common.save_load_utils.load_ego_spec
+    ego_agent_config = {**algorithm_config, "actor_type": algorithm_config["EGO_ACTOR_TYPE"]}
+    save_ego(savedir, ego_params, init_ego_params, ego_agent_config)
 
     # Log metrics (transfer to CPU to avoid GPU OOM on reshape)
     metric_names = get_metric_names(algorithm_config["ENV_NAME"])

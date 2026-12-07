@@ -17,7 +17,7 @@ import numpy as np
 
 from common.agent_loader_from_config import initialize_rl_agent_from_config
 from common.plot_utils import get_metric_names
-from common.save_load_utils import save_train_run
+from common.save_load_utils import load_ego_spec, save_train_run
 from common.stat_utils import (
     compute_aggregate_stat_and_ci,
     compute_aggregate_stat_and_ci_per_task,
@@ -293,6 +293,14 @@ def run_heldout_evaluation_from_config(config, print_metrics=False, savedir=None
 
     # load ego agents
     ego_agent_config = dict(config["ego_agent"])
+    # ego_agent.spec: an ego dir written by save_ego (every training script's <run dir>/ego). The spec
+    # fully defines which agent is loaded; other ego_agent keys (e.g. test_mode) are added on top.
+    spec_dir = ego_agent_config.pop("spec", None)
+    if spec_dir is not None:
+        spec = load_ego_spec(spec_dir)
+        extra = {k: v for k, v in ego_agent_config.items()
+                 if k not in ("path", "actor_type", "ckpt_key", "idx_list", "custom_loader")}
+        ego_agent_config = {**spec, **extra}
     ego_test_mode = ego_agent_config.get("test_mode", False)
     ego_policy, ego_params, init_ego_params, ego_idx_labels = (
         initialize_rl_agent_from_config(ego_agent_config, "ego", env, ego_init_rng)
