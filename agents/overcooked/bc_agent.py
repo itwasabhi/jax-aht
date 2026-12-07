@@ -11,7 +11,6 @@ from flax import linen as nn
 from flax.linen.initializers import constant, orthogonal
 import jax
 import jax.numpy as jnp
-import orbax.checkpoint as ocp
 from jaxmarl.environments.overcooked.layouts import overcooked_layouts
 from jaxmarl.environments.overcooked.overcooked import Actions
 
@@ -21,7 +20,7 @@ from envs.overcooked.overcooked_wrapper import OvercookedWrapper
 from envs.overcooked.augmented_layouts import augmented_layouts
 from agents.agent_interface import AgentPolicy
 from agents.overcooked.bc_featurizer import BCFeaturizer
-from common.save_load_utils import resolve_path
+from common.save_load_utils import load_train_run, resolve_path
 
 
 ACTION_DIM = len(Actions)
@@ -65,9 +64,10 @@ class BCPolicy(AgentPolicy):
         if not model_dir.exists():
             raise FileNotFoundError(f"BC checkpoint not found: {model_dir}")
         
-        orbax_checkpointer = ocp.PyTreeCheckpointer()
-        ckpt = orbax_checkpointer.restore(model_dir, item=None)
-        _, params = ckpt["config"], ckpt["params"]
+        # load_train_run falls back to a host (numpy) restore when the checkpoint's saved device
+        # sharding isn't available, e.g. a GPU-saved checkpoint restored on a CPU-only machine.
+        ckpt = load_train_run(str(model_dir))
+        params = ckpt["params"]
         return params
 
     @partial(jax.jit, static_argnums=(0,))
