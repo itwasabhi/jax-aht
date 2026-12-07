@@ -19,7 +19,8 @@ def run_evaluation(cfg):
     print(OmegaConf.to_yaml(cfg, resolve=True))
 
     if "heldout_ego" in cfg["name"] or "validation_ego" in cfg["name"]:
-        run_heldout_evaluation_from_config(cfg, print_metrics=True)
+        savedir = hydra.core.hydra_config.HydraConfig.get().runtime.output_dir
+        run_heldout_evaluation_from_config(cfg, print_metrics=True, savedir=savedir)
 
     elif "heldout_xp" in cfg["name"]:
         run_heldout_xp_evaluation(cfg, print_metrics=True)

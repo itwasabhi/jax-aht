@@ -6,7 +6,9 @@ Two entry points, differing in where the ego agent comes from:
 The evaluation itself lives in evaluation/heldout_core.py.
 """
 
+import json
 import logging
+import os
 import shutil
 
 import hydra
@@ -31,6 +33,26 @@ from evaluation.heldout_core import (
 
 log = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
+
+HELDOUT_INFO_FILE = "heldout_eval_info.json"
+
+
+def save_heldout_eval(eval_metrics, heldout_names, config, savedir):
+    """Saves `heldout_eval_metrics` (orbax) plus `heldout_eval_info.json` (partner names etc.) in savedir.
+
+    Each metric leaf has shape (*ego_axes, num_heldout, num_episodes, num_agents); the json records the
+    heldout partner names in axis order, so results can be labelled without reloading the heldout set.
+    """
+    savepath = save_train_run(eval_metrics, savedir, savename="heldout_eval_metrics")
+    info = {
+        "heldout_names": list(heldout_names),
+        "task": config["TASK_NAME"],
+        "normalized": bool(config["global_heldout_settings"]["NORMALIZE_RETURNS"]),
+        "num_eval_episodes": int(config["global_heldout_settings"]["NUM_EVAL_EPISODES"]),
+    }
+    with open(os.path.join(os.path.dirname(savepath), HELDOUT_INFO_FILE), "w") as f:
+        json.dump(info, f, indent=2)
+    return savepath
 
 
 def run_heldout_evaluation(
@@ -148,9 +170,7 @@ def log_heldout_metrics(
 
     # Saving artifacts
     savedir = hydra.core.hydra_config.HydraConfig.get().runtime.output_dir
-    out_savepath = save_train_run(
-        eval_metrics, savedir, savename="heldout_eval_metrics"
-    )
+    out_savepath = save_heldout_eval(eval_metrics, heldout_names, config, savedir)
     if config["logger"]["log_eval_out"]:
         logger.log_artifact(
             name="heldout_eval_metrics", path=out_savepath, type_name="eval_metrics"
@@ -258,8 +278,12 @@ def heldout_metrics_2d(
     return np.array(table_data)
 
 
-def run_heldout_evaluation_from_config(config, print_metrics=False):
-    """Run heldout evaluation, loading the ego agent from config["ego_agent"]."""
+def run_heldout_evaluation_from_config(config, print_metrics=False, savedir=None):
+    """Run heldout evaluation, loading the ego agent from config["ego_agent"].
+
+    If `savedir` is given, the metrics are saved there as `heldout_eval_metrics` (same format as the
+    heldout evaluation at the end of ego training).
+    """
     # Create only one environment instance
     env = make_env(config["ENV_NAME"], config["ENV_KWARGS"])
     env = LogWrapper(env)
@@ -317,4 +341,7 @@ def run_heldout_evaluation_from_config(config, print_metrics=False):
                 aggregate_stat,
                 config["global_heldout_settings"]["NORMALIZE_RETURNS"],
             )
+    if savedir is not None:
+        savepath = save_heldout_eval(eval_metrics, heldout_agent_names, config, savedir)
+        log.info(f"Saved heldout eval metrics to {savepath}")
     return eval_metrics
