@@ -1,4 +1,94 @@
 import numpy as np
+import pytest
+from babydag import Plan
+
+from experiments_e2e.recipes import RECIPES
+
+
+def test_fcp_recipe_stages(tmp_path):
+    plan = Plan(tmp_path, seed=3)
+    final = RECIPES["fcp"](plan.scope("fcp"), "overcooked-v1/cramped_room")
+    stages = {s.name: s for s in plan.stages}
+    assert set(stages) == {"fcp:partners", "fcp:ego"}
+    assert stages["fcp:ego"].deps == ["fcp:partners"]
+    assert final.names == ["fcp:ego"]
+    # the ego reads the partner stage's output dir
+    assert f"{plan.dir('fcp', 'partners')}/saved_train_run" in stages["fcp:ego"].cmds[0]
+
+
+def test_pipeline_seed_changes_training_seeds(tmp_path):
+    cmds = []
+    for seed in (0, 1):
+        plan = Plan(tmp_path / str(seed), seed=seed)
+        RECIPES["fcp"](plan.scope("fcp"), "overcooked-v1/cramped_room")
+        cmds.append(plan.stages[0].cmds[0].split("TRAIN_SEED=")[1])
+    assert cmds[0] != cmds[1]
+
+
+def test_baseline_replicates_and_eval(tmp_path):
+    from babydag.cli import build_plan
+
+    from experiments_e2e.baseline import Baseline
+
+    plan = build_plan(Baseline, {"num_seeds": 2, "methods": ["fcp"]}, seed=0, root=tmp_path)
+    stages = {s.name: s for s in plan.stages}
+    assert set(stages) == {"eval_data"} | {
+        f"fcp:seed_{i}:{st}" for i in (0, 1) for st in ("partners", "ego", "eval")}
+    assert "download_eval_data.py --task overcooked-v1/cramped_room" in stages["eval_data"].cmds[0]
+    # each replicate is its own chain with its own seeds; eval waits on its ego and the data
+    assert stages["fcp:seed_1:eval"].deps == ["fcp:seed_1:ego", "eval_data"]
+    assert "run_heldout_eval=false" in stages["fcp:seed_0:ego"].cmds[0]
+    eval_cmd = stages["fcp:seed_0:eval"].cmds[0]
+    assert "evaluation/run.py --config-name heldout_ego task=overcooked-v1/cramped_room" in eval_cmd
+    assert f"ego_agent.spec={plan.dir('fcp', 'seed_0', 'ego')}/ego" in eval_cmd
+    seeds = [stages[f"fcp:seed_{i}:partners"].cmds[0].split("TRAIN_SEED=")[1] for i in (0, 1)]
+    assert seeds[0] != seeds[1]
+
+    plan = build_plan(Baseline, {"download_data": False, "methods": ["fcp"]}, seed=0, root=tmp_path)
+    assert {s.name for s in plan.stages} == {
+        "fcp:seed_0:partners", "fcp:seed_0:ego", "fcp:seed_0:eval"}
+
+
+def test_baseline_default_methods(tmp_path):
+    from babydag.cli import build_plan
+
+    from experiments_e2e.baseline import Baseline
+
+    plan = build_plan(Baseline, {}, seed=0, root=tmp_path)
+    stages = {s.name: s for s in plan.stages}
+    for m in ("fcp", "comedi"):
+        assert {f"{m}:seed_0:{st}" for st in ("partners", "ego", "eval")} <= set(stages)
+    for m in ("cole", "trajedi"):
+        assert {f"{m}:seed_0:train", f"{m}:seed_0:eval"} <= set(stages)
+        assert stages[f"{m}:seed_0:eval"].deps == [f"{m}:seed_0:train", "eval_data"]
+        assert f"ego_agent.spec={plan.dir(m, 'seed_0', 'train')}/ego" in stages[f"{m}:seed_0:eval"].cmds[0]
+
+    with pytest.raises(ValueError, match="Unknown methods"):
+        build_plan(Baseline, {"methods": ["nope"]}, seed=0, root=tmp_path)
+
+
+def test_comedi_recipe_loads_confederates(tmp_path):
+    plan = Plan(tmp_path, seed=0)
+    RECIPES["comedi"](plan.scope("comedi"), "overcooked-v1/cramped_room")
+    stages = {s.name: s for s in plan.stages}
+    assert "algorithm=comedi/overcooked-v1/cramped_room train_ego=false" in stages["comedi:partners"].cmds[0]
+    ego_cmd = stages["comedi:ego"].cmds[0]
+    p = "algorithm.partner_agent.ippo"
+    for part in (f"{p}.path={plan.dir('comedi', 'partners')}/saved_train_run",
+                 f"{p}.actor_type=actor_with_conditional_critic", f"{p}.ckpt_key=final_params_conf",
+                 f"{p}.idx_list=null", f"+{p}.POP_SIZE=10"):
+        assert part in ego_cmd
+
+
+def test_open_ended_recipe(tmp_path):
+    plan = Plan(tmp_path, seed=0)
+    final = RECIPES["cole"](plan.scope("cole"), "overcooked-v1/cramped_room")
+    (stage,) = plan.stages
+    assert stage.name == "cole:train" and final.value == plan.dir("cole", "train")
+    assert "open_ended_training/run.py" in stage.cmds[0]
+    assert "algorithm=cole/overcooked-v1/cramped_room run_heldout_eval=false" in stage.cmds[0]
+    with pytest.raises(ValueError, match="No cole config"):
+        RECIPES["cole"](Plan(tmp_path, seed=0), "overcooked-v1/no_such_layout")
 
 
 def test_save_ego_round_trip(tmp_path):
