@@ -11,7 +11,6 @@ from flax import linen as nn
 from flax.linen.initializers import constant, orthogonal
 import jax
 import jax.numpy as jnp
-import orbax.checkpoint as ocp
 from jaxmarl.environments.overcooked.layouts import overcooked_layouts
 from jaxmarl.environments.overcooked.overcooked import Actions
 
@@ -21,14 +20,11 @@ from envs.overcooked.overcooked_wrapper import OvercookedWrapper
 from envs.overcooked.augmented_layouts import augmented_layouts
 from agents.agent_interface import AgentPolicy
 from agents.overcooked.bc_featurizer import BCFeaturizer
+from common.save_load_utils import load_train_run, resolve_path
 
 
 ACTION_DIM = len(Actions)
 STATE_HISTORY_LEN = 3
-
-
-# Get path to repo root
-REPO_ROOT = Path(__file__).parent.parent.parent
 
 
 class BCPolicy(AgentPolicy):
@@ -41,7 +37,7 @@ class BCPolicy(AgentPolicy):
         Args:
             layout_name: Name of the layout (e.g., "cramped_room")
             model_base_dir: Directory containing the BC checkpoints, one subdirectory
-                per run_id. Relative paths are resolved against the repo root.
+                per run_id. Relative paths go through common.save_load_utils.resolve_path.
             using_log_wrapper: If True, assume that the agent is interacting with the wrapped Overcooked-v1
                 environment. If False, assume that the agent is interacting with the original Overcooked-v1
                 environment.
@@ -50,8 +46,7 @@ class BCPolicy(AgentPolicy):
         super().__init__(action_dim=ACTION_DIM, obs_dim=None)
         self.network = BCModel(action_dim=ACTION_DIM, hidden_dims=(64, 64))
         self.layout_name = layout_name
-        base_dir = Path(model_base_dir)
-        self.model_base_dir = base_dir if base_dir.is_absolute() else REPO_ROOT / base_dir
+        self.model_base_dir = Path(resolve_path(model_base_dir))
         self.run_id = run_id # checkpoints are available from 0 to 4
         self.unblock_if_stuck = True
         self.using_log_wrapper = using_log_wrapper
@@ -69,9 +64,10 @@ class BCPolicy(AgentPolicy):
         if not model_dir.exists():
             raise FileNotFoundError(f"BC checkpoint not found: {model_dir}")
         
-        orbax_checkpointer = ocp.PyTreeCheckpointer()
-        ckpt = orbax_checkpointer.restore(model_dir, item=None)
-        _, params = ckpt["config"], ckpt["params"]
+        # load_train_run falls back to a host (numpy) restore when the checkpoint's saved device
+        # sharding isn't available, e.g. a GPU-saved checkpoint restored on a CPU-only machine.
+        ckpt = load_train_run(str(model_dir))
+        params = ckpt["params"]
         return params
 
     @partial(jax.jit, static_argnums=(0,))

@@ -91,9 +91,8 @@ class BCLSTMAgent:
         return carry, jax.random.categorical(rng, logits)
 
     def _load_weights(self, path):
-        if not os.path.isabs(path):
-            from common.save_load_utils import REPO_PATH
-            path = os.path.join(REPO_PATH, path)
+        from common.save_load_utils import resolve_path
+        path = resolve_path(path)
         raw = load_file(path)
 
         params = {}

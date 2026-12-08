@@ -30,6 +30,7 @@ from common.run_episodes import run_episodes
 from common.save_load_utils import save_train_run
 from envs import make_env
 from envs.log_wrapper import LogWrapper
+from evaluation.population_xp import save_and_evaluate_population
 from marl.ppo_utils import _create_minibatches, unbatchify
 from teammate_generation.BRDiv import XPTransition, _get_all_ids, gather_params
 
@@ -1421,6 +1422,12 @@ def run_lbrdiv(config, wandb_logger):
     log_metrics(config, out, wandb_logger, metric_names)
 
     partner_params, partner_population = get_lbrdiv_population(config, out, env)
+    savedir = hydra.core.hydra_config.HydraConfig.get().runtime.output_dir
+    save_and_evaluate_population(
+        savedir, out["final_params_conf"], partner_population.policy_cls,
+        {"actor_type": "actor_with_conditional_critic", "POP_SIZE": algorithm_config["PARTNER_POP_SIZE"],
+         "ACTIVATION": algorithm_config.get("ACTIVATION", "tanh")},
+        env, config, labels=[f"conf{i}" for i in range(algorithm_config["PARTNER_POP_SIZE"])], wandb_logger=wandb_logger)
 
     return partner_params, partner_population
 

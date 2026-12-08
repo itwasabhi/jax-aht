@@ -39,11 +39,10 @@ The JaxAHT library is designed to (1) facilitate research across the entire life
 - Evaluation teammates for each environment
 - Best responses to the evaluation teammates
 
-The library includes a variety of MARL/AHT algorithms, as AHT research often requires orchestrating multiple algorithms:
-- An ego agent training algorithm
-- A teammate generation algorithm
-- A multi-agent reinforcement learning (MARL) algorithm
-- A single-agent reinforcement learning method to act as a best response operator.
+The library includes a variety of MARL/AHT algorithms, as AHT research often requires orchestrating three classes of learning algorithms: 
+1. A multi-agent reinforcement learning (MARL) algorithm
+2. A population generation algorithm that produces diversity across a popluation
+3. An ad-hoc ego agent algorithm, which serves as a best-response to a population 
 
 Research focused on one type of algorithm can require other types for training/evaluation purposes.
 For example, to evaluate a teammate generation method, an ego agent training method is necessary.
@@ -57,16 +56,18 @@ Our modularization is restricted to environments, agents, and populations, which
 
 ## Available Algorithms and Environments
 
+The following describes the specific implementations avilable for the MARL, Population, and EGO classes enumerated above. Note that in some instances, an ego is trained alongside a population that it is best responding to; we call these "open-ended" algorithms. 
+
 | Category | Algorithm | Description | Paper |
 |----------|-----------|-------------|-------|
-| **Ego Agent Training** | PPO | Trains a PPO agent against a population of homogeneous partner agents. | [Schulman et al. 2017](https://arxiv.org/abs/1707.06347) |
-| | LIAM | Trains a LIAM agent against a population of homogeneous partner agents. | [Papoudakis et al. 2021](https://arxiv.org/abs/2006.09447) |
-| | MeLIBA | Trains a MeLIBA agent against a population of homogeneous partner agents. | [Zintgraf et al. 2022](https://arxiv.org/abs/2101.03864) |
+| **MARL** | IPPO | Multi-agent reinforcement learning using independent PPO agents with parameter sharing | [Yu et al. 2022](https://arxiv.org/abs/2103.01955) |
 | **Teammate Generation** | FCP | Generates diverse teammates using varying seeds and checkpoints of IPPO. | [Strouse et al. 2021](https://proceedings.neurips.cc/paper/2021/hash/797134c3e42371bb4979a462eb2f042a-Abstract.html) |
 | | BRDiv | Generates diverse teammates using best response diversity (BRDiv) metric. | [Rahman et al. 2022](https://arxiv.org/abs/2207.14138) |
 | | LBRDiv | Generates diverse teammates via emulating the minimum coverage set. | [Rahman et al. 2024](https://arxiv.org/abs/2308.09595) |
 | | CoMeDi | Generates diverse teammates by optimizing mixed-play. | [Sarkar et al. 2023](https://arxiv.org/pdf/2310.15414) |
-| **MARL** | IPPO | Multi-agent reinforcement learning using independent PPO agents with parameter sharing | [Yu et al. 2022](https://arxiv.org/abs/2103.01955) |
+| **Ego Agent Training** | PPO | Trains a PPO agent against a population of homogeneous partner agents. | [Schulman et al. 2017](https://arxiv.org/abs/1707.06347) |
+| | LIAM | Trains a LIAM agent against a population of homogeneous partner agents. | [Papoudakis et al. 2021](https://arxiv.org/abs/2006.09447) |
+| | MeLIBA | Trains a MeLIBA agent against a population of homogeneous partner agents. | [Zintgraf et al. 2022](https://arxiv.org/abs/2101.03864) |
 | **Open-Ended Training** | ROTATE | Open-ended training using cooperative regret maximization | [Wang et al. 2025](https://arxiv.org/abs/2505.23686) |
 | | COLE | Builds a cooperative policy pool using cross-play performance and prioritized partner sampling. | [Li et al. 2023](https://proceedings.mlr.press/v202/li23au.html) |
 | | TrajeDi | Trains a diverse confederate population using self-play, cross-play, and trajectory diversity. | [Lupu et al. 2021](https://proceedings.mlr.press/v139/lupu21a.html) |

@@ -14,7 +14,7 @@ from agents.hanabi.cautious_agent import CautiousAgent
 from agents.hanabi.smartbot_agent import SmartBotAgent
 from agents.hanabi.obl_r2d2_agent import OBLAgentR2D2
 from agents.hanabi.bc_lstm_agent import BCLSTMAgent as LegacyBCLSTMAgent
-from common.save_load_utils import REPO_PATH
+from common.save_load_utils import resolve_path
 
 
 class HanabiRandomPolicyWrapper(AgentPolicy):
@@ -274,9 +274,7 @@ class HanabiOBLPolicyWrapper(AgentPolicy):
         self.agent = OBLAgentR2D2()
         self.using_log_wrapper = using_log_wrapper
         
-        if not os.path.isabs(weight_file):
-            weight_file = os.path.join(REPO_PATH, weight_file)
-        self.weight_file = weight_file
+        self.weight_file = resolve_path(weight_file)
         self._params = None
 
     def _load_params(self):
@@ -320,8 +318,7 @@ class HanabiBCLSTMPolicyWrapper(AgentPolicy):
                  greedy: bool = True):
         import os, yaml
         yaml_path = weight_file.rsplit('.', 1)[0] + '.yaml'
-        from common.save_load_utils import REPO_PATH
-        abs_yaml = yaml_path if os.path.isabs(yaml_path) else os.path.join(REPO_PATH, yaml_path)
+        abs_yaml = resolve_path(yaml_path)
 
         is_new_format = False
         if os.path.exists(abs_yaml):

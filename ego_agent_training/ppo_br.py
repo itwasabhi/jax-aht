@@ -206,4 +206,5 @@ def run_br_training(config, wandb_logger):
     metric_names = get_metric_names(config["ENV_NAME"])
     log_metrics(config, out, wandb_logger, metric_names)
 
-    return out["final_params"], ego_policy, init_ego_params
+    ego_agent_config = {**algorithm_config, "actor_type": algorithm_config["EGO_ACTOR_TYPE"]}
+    return out["final_params"], ego_policy, init_ego_params, ego_agent_config

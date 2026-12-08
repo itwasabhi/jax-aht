@@ -1607,4 +1607,5 @@ def run_paired(config, wandb_logger):
     metric_names = get_metric_names(algorithm_config["ENV_NAME"])
     log_metrics(config, wandb_logger, outs, metric_names)
 
-    return ego_policy, outs["final_params_ego"], init_ego_params
+    ego_agent_config = {**algorithm_config, "actor_type": "s5"}
+    return ego_policy, outs["final_params_ego"], init_ego_params, ego_agent_config

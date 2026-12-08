@@ -1,9 +1,11 @@
 """Main entry point for running open-ended training algorithms."""
 
 import hydra
+import jax
 from omegaconf import OmegaConf
 
 from common.plot_utils import get_metric_names
+from common.save_load_utils import save_ego
 from common.wandb_visualizations import Logger
 from evaluation.heldout_runner import log_heldout_metrics, run_heldout_evaluation
 from open_ended_training.cole import run_cole
@@ -12,28 +14,40 @@ from open_ended_training.paired import run_paired
 from open_ended_training.rotate import run_rotate
 from open_ended_training.trajedi import run_trajedi
 
+ALGORITHMS = {
+    "rotate": run_rotate,
+    "cole": run_cole,
+    "open_ended_minimax": run_minimax,
+    "paired": run_paired,
+    "trajedi": run_trajedi,
+}
+# algorithms whose ego params have shape (num_seeds, num_oel_iters, ...): one ego per OEL iteration
+EGO_PER_ITERATION = ("rotate", "open_ended_minimax")
+
 
 @hydra.main(version_base=None, config_path="configs", config_name="base_config_oel")
 def run_training(cfg):
     print(OmegaConf.to_yaml(cfg, resolve=True))
     wandb_logger = Logger(cfg)
 
-    if cfg.algorithm["ALG"] == "rotate":
-        ego_policy, final_ego_params, init_ego_params = run_rotate(cfg, wandb_logger)
-    elif cfg.algorithm["ALG"] == "cole":
-        ego_policy, final_ego_params, init_ego_params = run_cole(cfg, wandb_logger)
-    elif cfg.algorithm["ALG"] == "open_ended_minimax":
-        ego_policy, final_ego_params, init_ego_params = run_minimax(cfg, wandb_logger)
-    elif cfg.algorithm["ALG"] == "paired":
-        ego_policy, final_ego_params, init_ego_params = run_paired(cfg, wandb_logger)
-    elif cfg.algorithm["ALG"] == "trajedi":
-        ego_policy, final_ego_params, init_ego_params = run_trajedi(cfg, wandb_logger)
-    else:
-        raise NotImplementedError("Selected method not implemented.")
+    alg = cfg.algorithm["ALG"]
+    if alg not in ALGORITHMS:
+        raise NotImplementedError(f"Selected method '{alg}' not implemented.")
+    ego_policy, final_ego_params, init_ego_params, ego_agent_config = ALGORITHMS[alg](
+        cfg, wandb_logger
+    )
+    ego_as_2d = alg in EGO_PER_ITERATION
+
+    # Standard ego output (<run dir>/ego), saved before evaluation so it survives eval failures.
+    # For per-iteration egos, the ego is the one from the last open-ended iteration.
+    savedir = hydra.core.hydra_config.HydraConfig.get().runtime.output_dir
+    final_egos = (
+        jax.tree.map(lambda x: x[:, -1], final_ego_params) if ego_as_2d else final_ego_params
+    )
+    save_ego(savedir, final_egos, init_ego_params, ego_agent_config)
 
     if cfg["run_heldout_eval"]:
         metric_names = get_metric_names(cfg["task"]["ENV_NAME"])
-        ego_as_2d = cfg.algorithm["ALG"] not in ["cole", "paired", "trajedi"]
         eval_metrics, ego_names, heldout_names = run_heldout_evaluation(
             cfg, ego_policy, final_ego_params, init_ego_params, ego_as_2d=ego_as_2d
         )

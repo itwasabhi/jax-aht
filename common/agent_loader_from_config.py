@@ -6,7 +6,8 @@ from omegaconf import OmegaConf
 
 from agents.initialize_agents import initialize_s5_agent, initialize_mlp_agent, \
     initialize_rnn_agent, initialize_actor_with_double_critic, \
-    initialize_actor_with_conditional_critic, initialize_meliba_agent
+    initialize_actor_with_conditional_critic, initialize_meliba_agent, \
+    initialize_liam_agent
 from agents.lbf.agent_policy_wrappers import (
     LBFRandomPolicyWrapper, LBFSequentialFruitPolicyWrapper,
     LBFEntitledPolicyWrapper, LBFGreedyHeuristicPolicyWrapper,
@@ -25,7 +26,7 @@ from agents.hanabi.agent_policy_wrappers import (
     HanabiOBLPolicyWrapper, HanabiBCLSTMPolicyWrapper,
     HanabiInternalPolicyWrapper, HanabiCautiousPolicyWrapper,
 )
-from common.save_load_utils import load_checkpoints, REPO_PATH
+from common.save_load_utils import load_checkpoints, resolve_path
 from envs.overcooked.augmented_layouts import augmented_layouts
 
 log = logging.getLogger(__name__)
@@ -33,14 +34,14 @@ logging.basicConfig(level=logging.INFO)
 
 
 def _validate_teammate_path(path: str) -> str:
-    """Validate checkpoint path and fail fast if it does not exist."""
-    resolved_path = path if os.path.isabs(path) else os.path.join(REPO_PATH, path)
+    """Resolve a checkpoint path (see resolve_path) and fail fast if it does not exist."""
+    resolved_path = resolve_path(path)
     if not os.path.exists(resolved_path):
         raise FileNotFoundError(
-            f"Checkpoint path does not exist: {path}. "
+            f"Checkpoint path does not exist: {path} (resolved to {resolved_path}). "
             "Use the new eval_teammates/... layout."
         )
-    return path
+    return resolved_path
 
 
 def process_idx_list(idx_list):
@@ -325,6 +326,11 @@ def initialize_rl_agent_from_config(agent_config, agent_name, env, rng):
             "POLICY_INPUT_DIM",
             meliba_config.get("ENCODER_LATENT_DIM", 64) * 4 + env.observation_space(env.agents[0]).shape[0])
         policy, init_params = initialize_meliba_agent(meliba_config, env, init_rng)
+    elif agent_config["actor_type"] == "liam":
+        # POLICY_INPUT_DIM (encoder output + obs dim) is set at training time and saved in the ego spec
+        liam_config = dict(agent_config)
+        liam_config.setdefault("EGO_ACTOR_TYPE", "mlp")
+        policy, init_params = initialize_liam_agent(liam_config, env, init_rng)
     else:
         raise ValueError(f"Invalid actor type: {agent_config['actor_type']}")
 

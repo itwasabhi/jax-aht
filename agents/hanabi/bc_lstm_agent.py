@@ -6,10 +6,9 @@ from safetensors.numpy import load_file as load_safetensors
 
 
 def load_bc_params(weight_path):
-    from common.save_load_utils import REPO_PATH
+    from common.save_load_utils import resolve_path
 
-    if not os.path.isabs(weight_path):
-        weight_path = os.path.join(REPO_PATH, weight_path)
+    weight_path = resolve_path(weight_path)
 
     if not os.path.exists(weight_path):
         raise FileNotFoundError(
@@ -63,9 +62,11 @@ def bc_lstm_forward(params, carry, obs, legal_actions=None):
     return carry, logits
 
 
+DEFAULT_WEIGHTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bc_lstm_weights", "bc_2p.safetensors")
+
+
 class BCLSTMAgent:
-    def __init__(self, weight_path='agents/hanabi/bc_lstm_weights/bc_2p.safetensors',
-                 lstm_dim=512):
+    def __init__(self, weight_path=DEFAULT_WEIGHTS, lstm_dim=512):
         self.params = load_bc_params(weight_path)
         self.lstm_dim = lstm_dim
 

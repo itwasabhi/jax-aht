@@ -763,14 +763,14 @@ def run_minimax(config, wandb_logger):
     ego_params = jax.tree.map(
         lambda x: x[:, :, 0], ego_outs["final_params"]
     )  # shape (num_seeds, num_open_ended_iters, 1, num_ckpts, leaf_dim)
-    ego_policy, init_ego_params = initialize_s5_agent(
-        algorithm_config, env, init_ego_rng
-    )
+    # ego_config (incl. EGO_ARGS) is what the ego was trained with
+    ego_policy, init_ego_params = initialize_s5_agent(ego_config, env, init_ego_rng)
 
     # Log metrics
     metric_names = get_metric_names(algorithm_config["ENV_NAME"])
     log_metrics(config, wandb_logger, outs, metric_names)
-    return ego_policy, ego_params, init_ego_params
+    ego_agent_config = {**ego_config, "actor_type": "s5"}
+    return ego_policy, ego_params, init_ego_params, ego_agent_config
 
 
 def log_metrics(config, logger, outs, metric_names: tuple):
