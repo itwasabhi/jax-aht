@@ -47,6 +47,8 @@ dependencies = [
     # Environment dependencies
     "jumanji==1.1.0",
     "jaxmarl==0.0.7",
+    # Experiment orchestration (experiments_e2e/)
+    "babydag @ git+https://github.com/itwasabhi/babydag@9cebc4cfead76eafb3f8fc857a0f5c810ebeb78e",
 ]
 
 [project.optional-dependencies]
@@ -68,7 +70,7 @@ Documentation = "https://github.com/LARG/jax-aht/blob/main/README.md"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["agents*", "common*", "envs*", "evaluation*", "ego_agent_training*", "marl*", "open_ended_training*", "teammate_generation*"]
+include = ["agents*", "common*", "envs*", "evaluation*", "ego_agent_training*", "experiments_e2e*", "marl*", "open_ended_training*", "teammate_generation*"]
 
 [tool.setuptools.package-data]
 "*" = ["*.yaml", "*.yml", "*.json", "*.md"]
