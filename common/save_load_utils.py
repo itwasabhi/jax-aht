@@ -30,9 +30,10 @@ def resolve_path(path):
     return os.path.join(data_dir(), path)
 
 
-def save_train_run(out, savedir, savename):
-    '''Save train run as orbax checkpoint. 
-    Orbax requires absolute paths, so we compute the absolute path to the repo root.'''
+def save_train_run(out, savedir, savename, overwrite=True):
+    '''Save train run as orbax checkpoint.
+    Orbax requires absolute paths, so we compute the absolute path to the repo root.
+    If overwrite is True (default), an existing checkpoint at the same path is replaced.'''
     # determine whether savedir is relative or absolute
     if not os.path.isabs(savedir):
         savedir = os.path.join(REPO_PATH, savedir)
@@ -44,18 +45,19 @@ def save_train_run(out, savedir, savename):
     save_args = orbax_utils.save_args_from_target(out)
     
     # Save the checkpoint
-    checkpointer.save(savepath, out, save_args=save_args)
+    checkpointer.save(savepath, out, save_args=save_args, force=overwrite)
     return savepath
 
 
 EGO_DIRNAME = "ego"
-EGO_SPEC_FILE = "agent.yaml"
-EGO_PARAMS_NAME = "params"
+POPULATION_DIRNAME = "population"
+AGENT_SPEC_FILE = "agent.yaml"
+AGENT_PARAMS_NAME = "params"
 _SPEC_RESERVED = ("path", "ckpt_key", "idx_list", "custom_loader")
 
 
 def _spec_value(v):
-    """(ok, plain python value) for the ego spec yaml; only scalars and lists of scalars are kept."""
+    """(ok, plain python value) for the agent spec yaml; only scalars and lists of scalars are kept."""
     if isinstance(v, np.generic):
         v = v.item()
     if v is None or isinstance(v, (bool, int, float, str)):
@@ -65,47 +67,77 @@ def _spec_value(v):
     return False, None
 
 
-def save_ego(savedir, ego_params, init_ego_params, agent_config):
-    """Saves an ego in the standard format every training script outputs: `<savedir>/ego/`.
+def _abs(path):
+    return path if os.path.isabs(path) else os.path.join(REPO_PATH, path)
 
-    `ego/params` holds `{"final_params": params}` with ONE leading axis of egos (any leading axes of
-    `ego_params` beyond `init_ego_params`' shapes are flattened into it). `ego/agent.yaml` is the agent
-    config that rebuilds the network with `initialize_rl_agent_from_config`: `actor_type` plus the scalar
-    keys of `agent_config` (S5 sizes, ACTIVATION, hidden dims, ...). Load it back with
-    `load_ego_spec(<savedir>/ego)`. Returns the ego dir.
+
+def save_agents(agents_dir, params, init_params, agent_config, labels=None):
+    """Saves a set of agents of one architecture in the standard agents-dir format.
+
+    `<agents_dir>/params` holds `{"final_params": params}` with ONE leading axis of agents (any leading
+    axes of `params` beyond `init_params`' shapes are flattened into it, row-major). `agent.yaml` is the
+    agent config that rebuilds the network with `initialize_rl_agent_from_config`: `actor_type` plus the
+    scalar keys of `agent_config` (S5 sizes, ACTIVATION, POP_SIZE, ...), `num_agents`, and optionally one
+    label per agent. Load it back with `load_agents_spec(agents_dir)`. Returns the agents dir.
     """
     import yaml
 
     assert "actor_type" in agent_config, "agent_config must include 'actor_type'."
     params = jax.tree.map(
-        lambda x, y: np.asarray(x).reshape((-1,) + tuple(np.shape(y))), ego_params, init_ego_params
+        lambda x, y: np.asarray(x).reshape((-1,) + tuple(np.shape(y))), params, init_params
     )
-    if not os.path.isabs(savedir):
-        savedir = os.path.join(REPO_PATH, savedir)
-    ego_dir = os.path.join(savedir, EGO_DIRNAME)
-    save_train_run({"final_params": params}, ego_dir, savename=EGO_PARAMS_NAME)
+    num_agents = int(jax.tree.leaves(params)[0].shape[0])
+    if labels is not None and len(labels) != num_agents:
+        raise ValueError(f"Got {len(labels)} labels for {num_agents} agents.")
+    agents_dir = _abs(agents_dir)
+    save_train_run({"final_params": params}, agents_dir, savename=AGENT_PARAMS_NAME)
 
     spec = {}
     for k, v in agent_config.items():
         ok, v = _spec_value(v)
         if ok and k not in _SPEC_RESERVED:
             spec[k] = v
-    spec.update(ckpt_key="final_params", idx_list=None,
-                num_egos=int(jax.tree.leaves(params)[0].shape[0]))
-    with open(os.path.join(ego_dir, EGO_SPEC_FILE), "w") as f:
+    spec.update(ckpt_key="final_params", idx_list=None, num_agents=num_agents)
+    if labels is not None:
+        spec["labels"] = [str(x) for x in labels]
+    with open(os.path.join(agents_dir, AGENT_SPEC_FILE), "w") as f:
         yaml.safe_dump(spec, f, sort_keys=True)
-    return ego_dir
+    return agents_dir
 
 
-def load_ego_spec(ego_dir):
-    """Agent config (for `initialize_rl_agent_from_config`) of an ego saved by `save_ego`."""
+def load_agents_spec(agents_dir):
+    """Agent config (for `initialize_rl_agent_from_config`) of agents saved by `save_agents`."""
     import yaml
 
-    ego_dir = resolve_path(ego_dir)
-    with open(os.path.join(ego_dir, EGO_SPEC_FILE)) as f:
+    agents_dir = resolve_path(agents_dir)
+    with open(os.path.join(agents_dir, AGENT_SPEC_FILE)) as f:
         spec = yaml.safe_load(f)
-    spec["path"] = os.path.join(ego_dir, EGO_PARAMS_NAME)
+    spec["path"] = os.path.join(agents_dir, AGENT_PARAMS_NAME)
     return spec
+
+
+def save_ego(savedir, ego_params, init_ego_params, agent_config):
+    """Saves an ego in the standard format every training script outputs: `<savedir>/ego/` (see
+    `save_agents`). Load it back with `load_ego_spec(<savedir>/ego)`. Returns the ego dir."""
+    return save_agents(os.path.join(_abs(savedir), EGO_DIRNAME), ego_params, init_ego_params, agent_config)
+
+
+load_ego_spec = load_agents_spec
+
+
+def save_population(savedir, params, init_params, agent_config, labels=None):
+    """Saves the partner population a teammate generation run trains its ego against, one agents dir
+    per training seed: `<savedir>/population/seed_<s>/` (see `save_agents`).
+
+    `params` has a leading training-seed axis, then any population axes (flattened into one agent axis,
+    e.g. FCP's (partners, checkpoints)). `labels` names the agents of one seed. Returns the dirs.
+    """
+    num_seeds = jax.tree.leaves(params)[0].shape[0]
+    return [
+        save_agents(os.path.join(_abs(savedir), POPULATION_DIRNAME, f"seed_{s}"),
+                    jax.tree.map(lambda x, s=s: x[s], params), init_params, agent_config, labels)
+        for s in range(num_seeds)
+    ]
 
 
 def save_intermediate_populations(out, savedir, alg):

@@ -33,3 +33,5 @@ ego_train_algorithm:
   VF_COEF: 0.5
   MAX_GRAD_NORM: 1.0
   ANNEAL_LR: true
+LOG_POPULATION_XP: true # XP matrix of the saved population/ (see evaluation/population_xp.py)
+POPULATION_XP_EPISODES: 16

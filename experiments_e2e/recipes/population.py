@@ -4,20 +4,20 @@ from collections.abc import Callable, Iterable
 
 from babydag import Handle, Plan
 
-from ._config import algorithm_config, check_algorithm_config
+from ._config import check_algorithm_config, load_algorithm_config
 
 PPO_PARTNER = "algorithm.partner_agent.ippo"
 
 
-def _fcp_partner(task: str) -> list[str]:
+def _fcp_partner_overrides(task: str) -> list[str]:
     # FCP saves (seeds, pop, ckpts, ...) checkpoints of mlp agents; the fcp loader flattens them.
     return ["ckpt_key=checkpoints", "idx_list=null", "+custom_loader.name=fcp"]
 
 
-def _conf_partner(alg: str) -> Callable[[str], list[str]]:
+def _make_conf_partner_overrides(alg: str) -> Callable[[str], list[str]]:
     # BRDiv/LBRDiv/CoMeDi confederates: conditional-critic actors sized by the population size.
     def overrides(task: str) -> list[str]:
-        cfg = algorithm_config("teammate_generation", alg, task)
+        cfg = load_algorithm_config("teammate_generation", alg, task)
         return ["actor_type=actor_with_conditional_critic", "ckpt_key=final_params_conf",
                 "idx_list=null", f"+POP_SIZE={cfg['PARTNER_POP_SIZE']}",
                 f"+ACTIVATION={cfg.get('ACTIVATION', 'tanh')}"]
@@ -25,14 +25,14 @@ def _conf_partner(alg: str) -> Callable[[str], list[str]]:
 
 
 PARTNER_LOADERS = {
-    "fcp": _fcp_partner,
-    "brdiv": _conf_partner("brdiv"),
-    "lbrdiv": _conf_partner("lbrdiv"),
-    "comedi": _conf_partner("comedi"),
+    "fcp": _fcp_partner_overrides,
+    "brdiv": _make_conf_partner_overrides("brdiv"),
+    "lbrdiv": _make_conf_partner_overrides("lbrdiv"),
+    "comedi": _make_conf_partner_overrides("comedi"),
 }
 
 
-def ppo_ego_stage(
+def add_ppo_ego_stage(
     plan: Plan, task: str, partners: Handle, partner_overrides: list[str], *,
     common: str, python: str, deps: Iterable[Handle] = (),
 ) -> Handle:
@@ -50,12 +50,12 @@ def ppo_ego_stage(
     )
 
 
-def population_recipe(alg: str):
+def make_population_recipe(alg: str):
     """Recipe for a teammate-generation method `alg`: partners -> ego. Returns the ego stage's handle."""
     partner_overrides = PARTNER_LOADERS[alg]
 
-    def recipe(
-        plan: Plan, task: str, *, label: str = "baseline", logger_mode: str = "offline",
+    def add_method_stages(
+        plan: Plan, task: str, *, label: str = "baseline", logger_mode: str = "online",
         python: str = "uv run python", deps: Iterable[Handle] = (),
     ) -> Handle:
         """Stages (prefixed by the plan's scope): partners -> ego. Both are existing repo scripts; every
@@ -71,8 +71,8 @@ def population_recipe(alg: str):
                   f"algorithm.NUM_SEEDS=1 algorithm.TRAIN_SEED={plan.seed('partners')}"],
             value=partners_dir,
         )
-        return ppo_ego_stage(plan, task, partners, partner_overrides(task),
+        return add_ppo_ego_stage(plan, task, partners, partner_overrides(task),
                              common=common, python=python, deps=deps)
 
-    recipe.__name__ = f"{alg}_recipe"
-    return recipe
+    add_method_stages.__name__ = f"add_{alg}_stages"
+    return add_method_stages

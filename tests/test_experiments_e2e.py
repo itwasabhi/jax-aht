@@ -49,7 +49,8 @@ def test_baseline_replicates_and_eval(tmp_path):
     assert stages["analysis"].deps == ["fcp:seed_0:eval", "fcp:seed_1:eval"]
     assert f"--out {plan.dir('results')}" in stages["analysis"].cmds[0]
 
-    plan = build_plan(Baseline, {"download_data": False, "methods": ["fcp"]}, seed=0, root=tmp_path)
+    plan = build_plan(Baseline, {"download_data": False, "methods": ["fcp"], "num_seeds": 1},
+                      seed=0, root=tmp_path)
     assert {s.name for s in plan.stages} == {
         "fcp:seed_0:partners", "fcp:seed_0:ego", "fcp:seed_0:eval", "analysis"}
 
@@ -61,14 +62,23 @@ def test_baseline_default_methods(tmp_path):
 
     plan = build_plan(Baseline, {}, seed=0, root=tmp_path)
     stages = {s.name: s for s in plan.stages}
-    for m in ("fcp", "comedi"):
+    assert plan.dir() == str(tmp_path / "Baseline" / "baseline_cramped_room_0")
+    population = ("fcp", "brdiv", "lbrdiv", "comedi")
+    open_ended = ("cole", "trajedi", "rotate", "paired", "open_ended_minimax")
+    assert sorted(population + open_ended) == sorted(RECIPES)  # the default runs every method
+    for m in population:
         assert {f"{m}:seed_0:{st}" for st in ("partners", "ego", "eval")} <= set(stages)
-    for m in ("cole", "trajedi"):
+    for m in open_ended:
         assert {f"{m}:seed_0:train", f"{m}:seed_0:eval"} <= set(stages)
         assert stages[f"{m}:seed_0:eval"].deps == [f"{m}:seed_0:train", "eval_data"]
         assert f"ego_agent.spec={plan.dir(m, 'seed_0', 'train')}/ego" in stages[f"{m}:seed_0:eval"].cmds[0]
-    assert stages["analysis"].deps == [f"{m}:seed_0:eval" for m in ("fcp", "comedi", "cole", "trajedi")]
-    assert "--methods fcp,comedi,cole,trajedi" in stages["analysis"].cmds[0]
+    assert stages["analysis"].deps == [
+        f"{m}:seed_{i}:eval" for m in population + open_ended for i in range(3)]
+
+    # another task gets its own dir, so it can't pick up this task's finished stages
+    other = build_plan(Baseline, {"task": "overcooked-v1/forced_coord"}, seed=0, root=tmp_path)
+    assert other.dir() != plan.dir()
+    assert f"--methods {','.join(population + open_ended)}" in stages["analysis"].cmds[0]
 
     with pytest.raises(ValueError, match="Unknown methods"):
         build_plan(Baseline, {"methods": ["nope"]}, seed=0, root=tmp_path)
@@ -99,7 +109,7 @@ def test_open_ended_recipe(tmp_path):
 
 
 def test_analysis_on_synthetic_results(tmp_path):
-    from experiments_e2e.analysis import analyze
+    from experiments_e2e.baseline_analysis import analyze
 
     partners = ["a (0)", "b"]
     rng = np.random.default_rng(0)
@@ -151,7 +161,7 @@ def test_save_ego_round_trip(tmp_path):
         params = jax.tree.map(lambda x: np.broadcast_to(x, (2, 3) + x.shape), init_params)
         ego_dir = save_ego(str(tmp_path / actor_type), params, init_params, spec)
         loaded = load_ego_spec(ego_dir)
-        assert loaded["actor_type"] == actor_type and loaded["num_egos"] == 6
+        assert loaded["actor_type"] == actor_type and loaded["num_agents"] == 6
         assert "ENV_KWARGS" not in loaded
         _, ego_params, ego_init, _ = initialize_rl_agent_from_config(
             loaded, "ego", env, jax.random.PRNGKey(1))

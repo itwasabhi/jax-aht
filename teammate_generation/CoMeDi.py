@@ -28,7 +28,7 @@ from agents.population_interface import AgentPopulation
 from common.plot_utils import get_metric_names
 from common.run_episodes import run_episodes
 from common.save_load_utils import save_train_run, save_intermediate_populations
-from evaluation.intermediate_xp import run_intermediate_xp
+from evaluation.population_xp import save_and_evaluate_population
 from envs import make_env
 from envs.log_wrapper import LogEnvState, LogWrapper
 from marl.ippo import make_train as make_ppo_train
@@ -1738,12 +1738,14 @@ def run_comedi(config, wandb_logger):
     partner_params, partner_population = get_comedi_population(config, out, env)
     if config["local_logger"].get("save_intermediate_pops", True):
         save_intermediate_populations(out, savedir, "comedi")
-    if algorithm_config.get("LOG_INTERMEDIATE_XP", True):
-        run_intermediate_xp(
-            "comedi",
-            {"checkpoints_conf": out["checkpoints_conf"], "final_params_conf": out["final_params_conf"]},
-            partner_population.policy_cls, env, config, savedir, wandb_logger,
-        )
+    # slot 0 is the warmup IPPO agent
+    save_and_evaluate_population(
+        savedir, out["final_params_conf"], partner_population.policy_cls,
+        {"actor_type": "actor_with_conditional_critic", "POP_SIZE": algorithm_config["PARTNER_POP_SIZE"],
+         "ACTIVATION": algorithm_config.get("ACTIVATION", "tanh")},
+        env, config,
+        labels=["conf0_warmup"] + [f"conf{i}" for i in range(1, algorithm_config["PARTNER_POP_SIZE"])],
+        wandb_logger=wandb_logger)
     log_metrics(config, out, wandb_logger, metric_names, out_savepath)
     return partner_params, partner_population
 

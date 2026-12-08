@@ -19,7 +19,7 @@ def check_algorithm_config(script: str, alg: str, task: str) -> None:
         raise ValueError(f"No {alg} config for task '{task}': {path} does not exist.")
 
 
-def algorithm_config(script: str, alg: str, task: str) -> dict:
+def load_algorithm_config(script: str, alg: str, task: str) -> dict:
     """The composed `algorithm` config (base + task yaml) that `<script>/run.py` would use."""
     check_algorithm_config(script, alg, task)
     with initialize_config_dir(version_base=None, config_dir=str(CONFIG_DIRS[script])):

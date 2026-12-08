@@ -1,10 +1,10 @@
 """Compare methods on the heldout set: tables + plots in a results/ dir.
 
-    uv run python -m experiments_e2e.analysis ~/data/jaxaht/Baseline/Baseline_0
-    uv run python -m experiments_e2e.analysis <exp_dir> --methods fcp,cole --out <dir>
+    uv run python -m experiments_e2e.baseline_analysis ~/data/jaxaht/Baseline/baseline_cramped_room_0
+    uv run python -m experiments_e2e.baseline_analysis <exp_dir> --methods fcp,cole --out <dir>
 
 Reads `<exp_dir>/<method>/seed_*/eval/heldout_eval_metrics` (+ `heldout_eval_info.json`), as written by
-`experiments_e2e.recipes.heldout_eval`. Works on partial results: missing replicates are skipped and
+`experiments_e2e.recipes.add_heldout_eval_stage`. Works on partial results: missing replicates are skipped and
 reported. Every ego is one run (as in the repo's heldout tables); heldout partners are the tasks.
 Scores are the eval's metrics, normalized by the partners' performance bounds when the eval normalized
 them (the default), so 1.0 ~ the best-response return for that partner.
@@ -100,7 +100,7 @@ def load_method(exp_dir: Path, method: str, loader=load_metrics) -> MethodResult
     return res
 
 
-def metric_names(results: list[MethodResults]) -> list[str]:
+def collect_metric_names(results: list[MethodResults]) -> list[str]:
     """The task's headline metrics (common.plot_utils.get_metric_names) present in every method."""
     from common.plot_utils import get_metric_names
 
@@ -112,7 +112,7 @@ def metric_names(results: list[MethodResults]) -> list[str]:
 
 # ---------------------------------------------------------------- stats
 
-def bootstrap_ci(data: np.ndarray, stat: str, reps: int = BOOTSTRAP_REPS, seed: int = 0):
+def compute_bootstrap_ci(data: np.ndarray, stat: str, reps: int = BOOTSTRAP_REPS, seed: int = 0):
     """Point estimate + 95% stratified bootstrap CI (rliable) of `stat` ('mean'|'iqm') over a
     (num_runs, num_tasks) score matrix; runs are resampled within each task."""
     from rliable import library as rly
@@ -133,15 +133,15 @@ def summarize(results: list[MethodResults], metrics: list[str]):
     for r in results:
         for m in metrics:
             data = r.scores[m]
-            mean, mlo, mhi = bootstrap_ci(data, "mean")
-            iqm, ilo, ihi = bootstrap_ci(data, "iqm")
+            mean, mlo, mhi = compute_bootstrap_ci(data, "mean")
+            iqm, ilo, ihi = compute_bootstrap_ci(data, "iqm")
             summary.append(dict(
                 method=r.name, metric=m, mean=mean, mean_ci_low=mlo, mean_ci_high=mhi,
                 iqm=iqm, iqm_ci_low=ilo, iqm_ci_high=ihi, num_replicates=len(r.replicates),
                 num_egos=data.shape[0], num_partners=data.shape[1],
                 missing_replicates=" ".join(r.missing)))
             for j, partner in enumerate(r.partners):
-                pm, plo, phi = bootstrap_ci(data[:, [j]], "mean")
+                pm, plo, phi = compute_bootstrap_ci(data[:, [j]], "mean")
                 per_partner.append(dict(method=r.name, metric=m, partner=partner,
                                         mean=pm, ci_low=plo, ci_high=phi))
     return summary, per_partner
@@ -321,7 +321,7 @@ def analyze(exp_dir, out_dir=None, methods=None, loader=load_metrics) -> Path:
     normalized = all(r.info.get("normalized", True) for r in results)
     task = results[0].info.get("task", "unknown task")
     names = [r.name for r in results]
-    metrics = metric_names(results)
+    metrics = collect_metric_names(results)
 
     out.mkdir(parents=True, exist_ok=True)
     summary, per_partner = summarize(results, metrics)
@@ -368,7 +368,7 @@ def analyze(exp_dir, out_dir=None, methods=None, loader=load_metrics) -> Path:
 def main(argv=None):
     logging.basicConfig(level=logging.INFO)
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("exp_dir", help="experiment dir, e.g. ~/data/jaxaht/Baseline/Baseline_0")
+    p.add_argument("exp_dir", help="experiment dir, e.g. ~/data/jaxaht/Baseline/baseline_cramped_room_0")
     p.add_argument("--methods", default=None,
                    help="comma-separated methods, in plot order (default: all method dirs with an eval)")
     p.add_argument("--out", default=None, help="output dir (default: <exp_dir>/results)")

@@ -16,7 +16,7 @@ from envs.log_wrapper import LogWrapper
 from marl.ippo import make_train as make_ppo_train
 from common.plot_utils import get_metric_names
 from common.save_load_utils import save_train_run, save_intermediate_populations
-from evaluation.intermediate_xp import run_intermediate_xp
+from evaluation.population_xp import save_and_evaluate_population
 
 log = logging.getLogger(__name__)
 logging.basicConfig(level=logging.INFO)
@@ -87,9 +87,14 @@ def run_fcp(config, wandb_logger):
     out_savepath = save_train_run(out, savedir, savename="saved_train_run")
     if config["local_logger"].get("save_intermediate_pops", True):
         save_intermediate_populations(out, savedir, "fcp")
-    if algorithm_config.get("LOG_INTERMEDIATE_XP", True):
-        run_intermediate_xp("fcp", {"checkpoints": out["checkpoints"]}, partner_population.policy_cls,
-                            env, config, savedir, wandb_logger)
+    # The ego trains against every checkpoint of every partner (see get_fcp_population).
+    pop_size, num_ckpts = algorithm_config["PARTNER_POP_SIZE"], algorithm_config["NUM_CHECKPOINTS"]
+    save_and_evaluate_population(
+        savedir, out["checkpoints"], partner_population.policy_cls,
+        {"actor_type": "mlp", "ACTIVATION": algorithm_config.get("ACTIVATION", "tanh"),
+         "FC_HIDDEN_DIM": algorithm_config.get("FC_HIDDEN_DIM", 64)},
+        env, config, labels=[f"p{p}_c{c}" for p in range(pop_size) for c in range(num_ckpts)],
+        wandb_logger=wandb_logger)
     log_metrics(config, out, wandb_logger, out_savepath)
 
     return flattened_partner_params, partner_population

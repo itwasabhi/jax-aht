@@ -5,7 +5,7 @@ from collections.abc import Iterable
 from babydag import Handle, Plan
 
 
-def heldout_eval(
+def add_heldout_eval_stage(
     plan: Plan,
     ego: Handle,
     task: str,

@@ -7,11 +7,11 @@ from babydag import Handle, Plan
 from ._config import check_algorithm_config
 
 
-def open_ended_recipe(alg: str):
+def make_open_ended_recipe(alg: str):
     """Recipe for an `open_ended_training/run.py` method `alg`: one `train` stage that outputs the ego."""
 
-    def recipe(
-        plan: Plan, task: str, *, label: str = "baseline", logger_mode: str = "offline",
+    def add_method_stages(
+        plan: Plan, task: str, *, label: str = "baseline", logger_mode: str = "online",
         python: str = "uv run python", deps: Iterable[Handle] = (),
     ) -> Handle:
         """Adds the `train` stage (hyperparameters from the per-task yaml, no built-in heldout eval) and
@@ -26,5 +26,5 @@ def open_ended_recipe(alg: str):
             value=train_dir,
         )
 
-    recipe.__name__ = f"{alg}_recipe"
-    return recipe
+    add_method_stages.__name__ = f"add_{alg}_stages"
+    return add_method_stages
