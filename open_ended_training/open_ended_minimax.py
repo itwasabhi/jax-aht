@@ -831,10 +831,15 @@ def log_metrics(config, logger, outs, metric_names: tuple):
     ).mean(axis=(0, 2))
 
     # Process ego-specific metrics
-    # shape (num_seeds, num_open_ended_iters, num_ego_seeds, num_updates, num_partners, num_eval_episodes, num_agents_per_env)
-    avg_ego_returns = np.asarray(
+    # ppo_ego pre-scalarizes eval returns inside the scan, so this is
+    # (num_seeds, num_open_ended_iters, num_ego_seeds, num_updates); any trailing
+    # axes (partners, eval episodes, agents) from an unscalarized run are averaged too.
+    all_ego_returns = np.asarray(
         ego_metrics["eval_ep_last_info"]["returned_episode_returns"]
-    ).mean(axis=(0, 2, 4, 5, 6))
+    )
+    avg_ego_returns = all_ego_returns.mean(
+        axis=(0, 2) + tuple(range(4, all_ego_returns.ndim))
+    )
 
     # shape (num_seeds, num_open_ended_iters, num_ego_seeds, num_updates)
     avg_ego_value_losses = np.asarray(ego_metrics["value_loss"]).mean(axis=(0, 2))
