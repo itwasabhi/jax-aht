@@ -67,3 +67,22 @@ Write a recipe `(plan, task, *, label, logger_mode, python, deps) -> Handle` who
 dir containing `ego/`, and register it in `recipes/__init__.py`. For a new population method, add its partner
 loader to `PARTNER_LOADERS` in `recipes/population.py`; a new open-ended method only needs `make_open_ended_recipe(alg)`.
 Recipes take any (scoped) Plan, so they can be reused in other experiments.
+
+## SyKLRBR zero-shot coordination experiment
+
+`experiments_e2e/syklrbr_zsc.py` (default task: `hanabi`) trains IPPO self-play (`sp`), IPPO Other-Play (`op`) and three
+SyKLRBR variants (`syklrbr`: uniform-random k0; `syklrbr_ch`: cognitive hierarchy; `syklrbr_ippo_k0`: FCP-style IPPO k0),
+each with `num_seeds` independent replicates, then tests every resulting policy for zero-shot coordination:
+
+    uv run python -m experiments_e2e.syklrbr_zsc status 0
+    uv run python -m experiments_e2e.syklrbr_zsc run 0 --methods sp,op,syklrbr --num_seeds 3
+    uv run python -m experiments_e2e.syklrbr_zsc generate 0 --template slurm
+
+- SP/OP: one `train` stage (`marl/run.py`); the IPPO agent is the ego. SyKLRBR: `partners` (the level hierarchy,
+  config `syklrbr/<task>[-<variant>]`) -> `ego` (the best response to the levels, shared `ppo_ego` trainer).
+- `eval` per replicate + `analysis`: the heldout comparison, exactly as in the baseline experiment (`results/`).
+- `zsc`: `evaluation.population_xp` plays every ego with every other ego in both seats (`--both_seats`), then
+  `experiments_e2e.zsc_analysis` writes `results/zsc/zsc_summary.md` (per method: self-play, cross-seed = the
+  ZSC score, cross-method; mean with bootstrap CI) and `method_matrix.png`. Cross-seed needs `num_seeds >= 2`.
+
+Outputs: `$BABYDAG_ROOT/SyKLRBR/zsc_<layout>_<pipeline seed>/...`.

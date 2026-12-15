@@ -50,6 +50,7 @@ METRIC_LABELS = {
 COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
 INK, INK_MUTED, GRID = "#0b0b0b", "#52514e", "#e4e3df"
 BOOTSTRAP_REPS = 5000
+ZSC_DIRNAME = "zsc"  # cross-play results, if the experiment has them: <out>/zsc (see zsc_analysis.py)
 
 
 @dataclass
@@ -360,6 +361,11 @@ def analyze(exp_dir, out_dir=None, methods=None, loader=load_metrics) -> Path:
                    "Performance profile (higher curve = better on more partners):", "",
                    f"![]({files[2]})", "", "Seed variance:", "", f"![]({files[3]})", ""]
     readme += ["Raw numbers: `summary.csv`, `per_partner.csv`.", ""]
+    zsc_table = out / ZSC_DIRNAME / "zsc_summary.md"
+    if zsc_table.exists():  # written by experiments_e2e.zsc_analysis (e.g. the syklrbr_zsc experiment)
+        from experiments_e2e.zsc_analysis import readme_section
+
+        readme += [readme_section(zsc_table.read_text(), prefix=f"{ZSC_DIRNAME}/", heading="##")]
     (out / "README.md").write_text("\n".join(readme))
     log.info(f"Wrote results to {out}")
     return out

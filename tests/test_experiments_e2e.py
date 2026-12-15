@@ -65,7 +65,8 @@ def test_baseline_default_methods(tmp_path):
     assert plan.dir() == str(tmp_path / "Baseline" / "baseline_cramped_room_0")
     population = ("fcp", "brdiv", "lbrdiv", "comedi")
     open_ended = ("cole", "trajedi", "rotate", "paired", "open_ended_minimax")
-    assert sorted(population + open_ended) == sorted(RECIPES)  # the default runs every method
+    assert sorted(population + open_ended) == sorted(Baseline.methods)  # the default runs every AHT baseline
+    assert set(Baseline.methods) <= set(RECIPES)
     for m in population:
         assert {f"{m}:seed_0:{st}" for st in ("partners", "ego", "eval")} <= set(stages)
     for m in open_ended:
@@ -95,6 +96,71 @@ def test_comedi_recipe_loads_confederates(tmp_path):
                  f"{p}.actor_type=actor_with_conditional_critic", f"{p}.ckpt_key=final_params_conf",
                  f"{p}.idx_list=null", f"+{p}.POP_SIZE=10"):
         assert part in ego_cmd
+
+
+def test_syklrbr_zsc_plan(tmp_path):
+    from babydag.cli import build_plan
+
+    from experiments_e2e.syklrbr_zsc import SyKLRBRZSC
+
+    plan = build_plan(SyKLRBRZSC, {"num_seeds": 2}, seed=0, root=tmp_path)
+    stages = {s.name: s for s in plan.stages}
+    assert plan.dir() == str(tmp_path / "SyKLRBR" / "zsc_hanabi_0")
+    for i in (0, 1):
+        for m in ("sp", "op"):
+            assert {f"{m}:seed_{i}:train", f"{m}:seed_{i}:eval"} <= set(stages)
+        for m in ("syklrbr", "syklrbr_ch", "syklrbr_ippo_k0"):
+            assert stages[f"{m}:seed_{i}:ego"].deps == [f"{m}:seed_{i}:partners"]
+            assert stages[f"{m}:seed_{i}:eval"].deps == [f"{m}:seed_{i}:ego", "eval_data"]
+    assert "marl/run.py task=hanabi" in stages["sp:seed_0:train"].cmds[0]
+    assert "algorithm=ippo/hanabi " in stages["sp:seed_0:train"].cmds[0]
+    assert "algorithm=ippo/hanabi-otherplay " in stages["op:seed_0:train"].cmds[0]
+    assert "algorithm=syklrbr/hanabi " in stages["syklrbr:seed_0:partners"].cmds[0]
+    assert "algorithm=syklrbr/hanabi-ch " in stages["syklrbr_ch:seed_0:partners"].cmds[0]
+    assert "algorithm=syklrbr/hanabi-ippo-k0 " in stages["syklrbr_ippo_k0:seed_0:partners"].cmds[0]
+    # the BR ego loads the levels saved by the partners stage, with the levels' architecture
+    ego_cmd = stages["syklrbr:seed_0:ego"].cmds[0]
+    assert f"ippo.path={plan.dir('syklrbr', 'seed_0', 'partners')}/population/seed_0/params" in ego_cmd
+    assert "ippo.actor_type=mlp" in ego_cmd and "+algorithm.partner_agent.ippo.FC_HIDDEN_DIM=512" in ego_cmd
+
+    zsc = stages["zsc"]
+    assert len(zsc.deps) == 10 and "syklrbr_ch:seed_1:ego" in zsc.deps and "sp:seed_0:train" in zsc.deps
+    assert "evaluation.population_xp --task hanabi --both_seats" in zsc.cmds[0]
+    assert f"{plan.dir('op', 'seed_1', 'train')}/ego" in zsc.cmds[0]
+    assert f"{plan.dir('syklrbr', 'seed_0', 'ego')}/ego" in zsc.cmds[0]
+    assert "--labels sp/seed_0 sp/seed_1 op/seed_0" in zsc.cmds[0]
+    assert f"zsc_analysis {plan.dir('results', 'zsc')}" in zsc.cmds[1]
+    # the results README is written last so it can show the ZSC section too
+    assert "zsc" in stages["analysis"].deps and "op:seed_1:eval" in stages["analysis"].deps
+
+
+def test_zsc_analysis_on_synthetic_matrix(tmp_path):
+    from experiments_e2e.zsc_analysis import analyze, method_matrix, pair_scores, parse_labels
+
+    labels = ["a/seed_0", "a/seed_1", "b/seed_0", "b/seed_1/0", "b/seed_1/1"]
+    m = np.array([[10, 2, 5, 5, 5],
+                  [2, 12, 5, 5, 5],
+                  [5, 5, 20, 8, 8],
+                  [5, 5, 8, 18, 30],
+                  [5, 5, 8, 30, 16]], dtype=float)
+    methods, reps = parse_labels(labels)
+    scores = pair_scores(m, methods, reps)
+    np.testing.assert_array_equal(scores["a"]["sp"], [10, 12])
+    np.testing.assert_array_equal(scores["a"]["cross_seed"], [2])
+    np.testing.assert_array_equal(scores["b"]["cross_seed"], [8, 8])  # same-seed egos (30) are not ZSC pairs
+    assert scores["a"]["cross_method"].size == 6 and set(scores["b"]["cross_method"]) == {5}
+    names, mm = method_matrix(m, methods)
+    assert names == ["a", "b"] and mm[0, 1] == 5 and mm[0, 0] == 2
+
+    np.savez(tmp_path / "xp_matrix.npz", matrix=m, labels=np.array(labels))
+    analyze(tmp_path)
+    for f in ("README.md", "zsc_summary.csv", "zsc_summary.md", "zsc_bars.png", "method_matrix.csv",
+              "method_matrix.png", "agent_matrix.png"):
+        assert (tmp_path / f).exists(), f
+    assert "![](zsc_bars.png)" in (tmp_path / "README.md").read_text()
+    rows = {r["method"]: r for r in csv.DictReader(open(tmp_path / "zsc_summary.csv"))}
+    assert float(rows["a"]["sp_mean"]) == pytest.approx(11)
+    assert float(rows["b"]["cross_method_mean"]) == pytest.approx(5)
 
 
 def test_open_ended_recipe(tmp_path):
@@ -140,6 +206,14 @@ def test_analysis_on_synthetic_results(tmp_path):
     assert rows[("cole", "base_return")]["num_egos"] == "2"
     assert rows[("cole", "base_return")]["missing_replicates"] == "seed_2"
     assert "a (0)" in (out / "per_partner.csv").read_text()
+    assert "Zero-shot coordination" not in (out / "README.md").read_text()
+
+    # with ZSC results next to it, the README shows them too
+    (out / "zsc").mkdir()
+    (out / "zsc" / "zsc_summary.md").write_text("| method | SP |\n|---|---|\n| fcp | 1.0 |\n")
+    out = analyze(tmp_path, methods=["fcp", "cole"], loader=loader)
+    readme = (out / "README.md").read_text()
+    assert "Zero-shot coordination" in readme and "![](zsc/zsc_bars.png)" in readme and "| fcp | 1.0 |" in readme
 
 
 def test_save_ego_round_trip(tmp_path):

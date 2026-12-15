@@ -10,6 +10,7 @@ from teammate_generation.BRDiv import run_brdiv
 from teammate_generation.CoMeDi import run_comedi
 from teammate_generation.fcp import run_fcp
 from teammate_generation.LBRDiv import run_lbrdiv
+from teammate_generation.syklrbr import run_syklrbr
 from teammate_generation.train_ego import train_ego_agent
 
 
@@ -30,6 +31,8 @@ def run_training(cfg):
         partner_params, partner_population = run_lbrdiv(cfg, wandb_logger)
     elif cfg["algorithm"]["ALG"] == "comedi":
         partner_params, partner_population = run_comedi(cfg, wandb_logger)
+    elif cfg["algorithm"]["ALG"] == "syklrbr":
+        partner_params, partner_population = run_syklrbr(cfg, wandb_logger)
     else:
         raise NotImplementedError("Selected method not implemented.")
 

@@ -1,0 +1,61 @@
+# @package algorithm
+# ^ tells hydra to place these value directly under algorithm key
+# SyKLRBR: synchronous k-level reasoning; the ego trained afterwards is the best response (BR)
+# to the hierarchy. See teammate_generation/syklrbr.py.
+ALG: syklrbr
+ACTOR_TYPE: mlp # levels are MLP actor-critics (recurrent levels are not supported)
+NUM_LEVELS: 5 # levels 1..K are trained; level 0 is the K0 population below
+PARTNER_MODE: klr # klr: level k plays level k-1 | cognitive_hierarchy: uniform over levels 0..k-1
+SEAT_RANDOMIZATION: true # learner seat drawn per episode (levels are partners in the other seat)
+
+# Level-0 population.
+K0:
+  TYPE: random # random | ippo | saved
+  # TYPE=saved: an agents dir in the standard format, e.g. <fcp run>/population/seed_0 (MLP, same arch)
+  PATH: null
+  # TYPE=ippo: FCP-style self-play population trained before the levels. Uses the PPO
+  # hyperparameters below unless overridden here (e.g. TOTAL_TIMESTEPS, LR, NUM_ENVS).
+  POP_SIZE: 4
+  TOTAL_TIMESTEPS: 1e6 # per k0 agent
+  NUM_CHECKPOINTS: 5
+  USE_CHECKPOINTS: true # FCP-style: every checkpoint of every agent is a k0 member
+
+# PPO for every level (TOTAL_TIMESTEPS is per level; all levels train simultaneously).
+TOTAL_TIMESTEPS: 1e6
+NUM_CHECKPOINTS: 5
+NUM_ENVS: 64
+LR: 1e-4
+UPDATE_EPOCHS: 15
+NUM_MINIBATCHES: 4
+GAMMA: 0.99
+GAE_LAMBDA: 0.95
+CLIP_EPS: 0.05
+ENT_COEF: 0.01
+VF_COEF: 0.5
+MAX_GRAD_NORM: 1.0
+ANNEAL_LR: true
+ACTIVATION: tanh
+FC_HIDDEN_DIM: 64
+
+# Population handed to the ego (BR) stage.
+EGO_POP_USE_CHECKPOINTS: false # true: every checkpoint of every level, not only the final levels
+EGO_POP_INCLUDE_K0: false # true: also train the BR with the k0 population
+
+ego_train_algorithm:
+  EGO_ACTOR_TYPE: s5
+  TOTAL_TIMESTEPS: 1e7
+  NUM_CHECKPOINTS: 5
+  NUM_ENVS: 256
+  LR: 1e-4
+  UPDATE_EPOCHS: 15
+  NUM_MINIBATCHES: 4
+  GAMMA: 0.99
+  GAE_LAMBDA: 0.95
+  CLIP_EPS: 0.05
+  ENT_COEF: 0.01
+  VF_COEF: 0.5
+  MAX_GRAD_NORM: 1.0
+  ANNEAL_LR: true
+LOG_POPULATION_XP: true # XP matrices of the hierarchy and of the ego's population
+POPULATION_XP_EPISODES: 16
+LOG_MAX_POINTS: 2000 # max logged points per training curve

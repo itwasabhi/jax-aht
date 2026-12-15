@@ -1,0 +1,7 @@
+# @package algorithm
+defaults:
+  - /algorithm/syklrbr/hanabi
+  - _self_
+
+# SyKLRBR variant: each level k plays a uniform mix of all lower levels (cognitive hierarchy), not only k-1.
+PARTNER_MODE: cognitive_hierarchy

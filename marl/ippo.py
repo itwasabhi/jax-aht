@@ -24,7 +24,7 @@ from agents.initialize_agents import (
     initialize_rnn_agent,
     initialize_s5_agent,
 )
-from common.save_load_utils import save_train_run
+from common.save_load_utils import save_ego, save_train_run
 from envs import make_env
 from envs.log_wrapper import LogWrapper
 from marl.ppo_utils import Transition, _create_minibatches, batchify, unbatchify
@@ -519,6 +519,15 @@ def run_ippo(config, logger):
         out = train_jit(rngs)
 
     pbar.close()
+
+    # Standard ego output (<run dir>/ego, one ego per seed), loadable via common.save_load_utils.load_ego_spec,
+    # so self-play agents can be evaluated like any other method's ego.
+    savedir = hydra.core.hydra_config.HydraConfig.get().runtime.output_dir
+    _, init_params = initialize_agent(
+        algorithm_config["ACTOR_TYPE"], algorithm_config, env, jax.random.PRNGKey(0)
+    )
+    save_ego(savedir, out["final_params"], init_params,
+             {**algorithm_config, "actor_type": algorithm_config["ACTOR_TYPE"]})
 
     # option for if you want to disable intermediate metrics logging
     log_artifacts(config, out, logger)

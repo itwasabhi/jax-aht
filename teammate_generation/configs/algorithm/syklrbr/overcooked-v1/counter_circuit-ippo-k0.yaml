@@ -1,0 +1,21 @@
+# @package algorithm
+defaults:
+  - /algorithm/syklrbr/overcooked-v1/counter_circuit
+  - _self_
+
+# SyKLRBR variant: FCP-style level 0. An IPPO self-play population is trained first and every
+# checkpoint of every agent is a k0 member (level 1 is a best response to all of them).
+# k0 PPO hyperparameters follow marl/configs/algorithm/ippo/overcooked-v1/counter_circuit.yaml;
+# 3 agents x 5 checkpoints = 15 k0 members, 3 x 3e6 = 9e6 extra env steps on top of the levels.
+K0:
+  TYPE: ippo
+  POP_SIZE: 3
+  TOTAL_TIMESTEPS: 3e6 # per k0 agent
+  NUM_CHECKPOINTS: 5
+  USE_CHECKPOINTS: true
+  UPDATE_EPOCHS: 15
+  NUM_MINIBATCHES: 16
+  LR: 1e-3
+  NUM_ENVS: 8
+  CLIP_EPS: 0.1
+  ENT_COEF: 0.05

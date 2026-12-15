@@ -9,6 +9,7 @@ CONFIG_DIRS = {
     "teammate_generation": REPO / "teammate_generation" / "configs",
     "open_ended_training": REPO / "open_ended_training" / "configs",
     "ego_agent_training": REPO / "ego_agent_training" / "configs",
+    "marl": REPO / "marl" / "configs",
 }
 
 

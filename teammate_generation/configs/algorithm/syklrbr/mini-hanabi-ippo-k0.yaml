@@ -1,0 +1,15 @@
+# @package algorithm
+defaults:
+  - /algorithm/syklrbr/mini-hanabi
+  - _self_
+
+# SyKLRBR variant: FCP-style level 0. An IPPO self-play population is trained first and every
+# checkpoint of every agent is a k0 member (level 1 is a best response to all of them).
+# Budget matched to SP/OP like mini-hanabi.yaml, with k0 included: k0 (3 x 1e7) + levels (4 x 1e7) = 7e7,
+# plus the 3e7 BR ego = 1e8.
+TOTAL_TIMESTEPS: 1e7 # per level
+K0:
+  TYPE: ippo
+  POP_SIZE: 3
+  TOTAL_TIMESTEPS: 1e7 # per k0 agent
+  USE_CHECKPOINTS: true

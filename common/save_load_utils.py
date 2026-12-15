@@ -151,6 +151,12 @@ def save_intermediate_populations(out, savedir, alg):
             "checkpoints_conf": out["checkpoints_conf"],
             "final_params_conf": out["final_params_conf"],  # slot 0 is the warmup agent
         }
+    elif alg == "syklrbr":
+        subtree = {
+            "checkpoints": out["checkpoints"],  # (num_seeds, num_levels, num_ckpts, ...)
+            "final_params": out["final_params"],  # (num_seeds, num_levels, ...): levels 1..K
+            "k0_params": out["k0_params"],  # (num_seeds, n0, ...): level 0
+        }
     else:
         raise ValueError(f"Unknown algorithm {alg}")
     return save_train_run(subtree, savedir, savename="intermediate_populations"), subtree
@@ -159,8 +165,14 @@ def load_checkpoints(path, ckpt_key="checkpoints", custom_loader_cfg: dict=None)
     '''Load checkpoints from orbax checkpoint.
     Orbax requires absolute paths, so we compute the absolute path to the repo root.'''
     if custom_loader_cfg is None:
-        restored = load_train_run(path)
-        return restored[ckpt_key]
+        # Restore only `ckpt_key`: training runs also store metrics that can be many GB (e.g. the
+        # overcooked comedi heldout teammates: ~7 GB of metrics for ~10 MB of params).
+        try:
+            return _load_partial(path, ckpt_key)
+        except Exception as exc:  # e.g. a checkpoint whose root is not a dict
+            logger.warning(f"Partial restore of '{ckpt_key}' from {path} failed ({exc}); restoring the full checkpoint.")
+            restored = load_train_run(path)
+            return restored[ckpt_key]
     elif custom_loader_cfg["name"] == "open_ended":
         # Open-ended loader needs the full checkpoint
         restored = load_train_run(path)

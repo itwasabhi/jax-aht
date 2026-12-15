@@ -1,0 +1,35 @@
+# @package algorithm
+defaults:
+  - /algorithm/syklrbr/_base_
+  - _self_
+
+# Mini-Hanabi (3c/3r/hand3) SyKLRBR.
+# Budget matched to SP/OP (ippo/mini-hanabi.yaml: 1e8 env steps per agent): the evaluated agent is the BR ego,
+# 3e7 steps (ego_agent_training/configs/algorithm/ppo_ego/mini-hanabi.yaml), so the hierarchy gets the other
+# 7e7: 4 levels x 1.75e7. Keep this sum in step if either of those configs changes.
+NUM_LEVELS: 4
+TOTAL_TIMESTEPS: 1.75e7 # per level
+NUM_ENVS: 128
+NUM_MINIBATCHES: 4
+UPDATE_EPOCHS: 4
+LR: 1e-3
+CLIP_EPS: 0.2
+ENT_COEF: 0.03
+ANNEAL_LR: true
+GAMMA: 0.999
+GAE_LAMBDA: 0.95
+MAX_GRAD_NORM: 0.5
+K0:
+  TYPE: random
+  POP_SIZE: 4
+  TOTAL_TIMESTEPS: 5e6
+ego_train_algorithm:
+  TOTAL_TIMESTEPS: 1e8
+  LR: 5e-4
+  ENT_COEF: 0.01
+  CLIP_EPS: 0.2
+  ANNEAL_LR: true
+  UPDATE_EPOCHS: 4
+  GAMMA: 0.999
+  GAE_LAMBDA: 0.95
+  MAX_GRAD_NORM: 0.5
