@@ -16,7 +16,7 @@ from agents.mlp_actor_critic_agent import MLPActorCriticPolicy
 from agents.population_interface import AgentPopulation
 from common.plot_utils import get_metric_names
 from common.run_episodes import run_episodes
-from common.save_load_utils import save_train_run
+from common.save_load_utils import save_population, save_train_run
 from ego_agent_training.ppo_ego import train_ppo_ego_agent
 from envs import make_env
 from envs.log_wrapper import LogWrapper
@@ -769,6 +769,18 @@ def run_minimax(config, wandb_logger):
     # Log metrics
     metric_names = get_metric_names(algorithm_config["ENV_NAME"])
     log_metrics(config, wandb_logger, outs, metric_names)
+
+    # Teammate population in the standard format: the adversarial partners of every open-ended
+    # iteration, i.e. those each iteration's ego trained against.
+    # teammate_outs["final_params"]: (num_seeds, num_open_ended_iters, pop, ...); default MLPs.
+    teammate_outs, _ = outs
+    save_population(
+        hydra.core.hydra_config.HydraConfig.get().runtime.output_dir,
+        teammate_outs["final_params"], partner_policy.init_params(init_ego_rng), {"actor_type": "mlp"},
+        labels=[f"it{i}_p{p}" for i in range(algorithm_config["NUM_OPEN_ENDED_ITERS"])
+                for p in range(algorithm_config["PARTNER_POP_SIZE"])],
+    )
+
     ego_agent_config = {**ego_config, "actor_type": "s5"}
     return ego_policy, ego_params, init_ego_params, ego_agent_config
 

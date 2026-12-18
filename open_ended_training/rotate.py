@@ -52,7 +52,7 @@ from common.n_agent_utils import (
 )
 from common.plot_utils import get_metric_names
 from common.run_n_agent_episodes import run_n_agent_episodes
-from common.save_load_utils import save_train_run
+from common.save_load_utils import save_population, save_train_run
 from envs import make_env
 from envs.log_wrapper import LogEnvState, LogWrapper
 from marl.ppo_utils import Transition, _create_minibatches
@@ -2659,9 +2659,32 @@ def run_rotate(config, wandb_logger):
         config, wandb_logger, (teammate_outs, ego_outs), metric_names, live_logged=True
     )
 
+    save_rotate_population(algorithm_config, teammate_outs, env, aug_obs_dim, init_ego_rng)
+
     ego_agent_config = {
         **ego_config,
         "actor_type": ego_config.get("ACTOR_TYPE", "s5"),
         "POLICY_INPUT_DIM": aug_obs_dim,
     }
     return ego_policy, ego_params, init_ego_params, ego_agent_config
+
+
+def save_rotate_population(algorithm_config, teammate_outs, env, obs_dim, rng):
+    """Saves the confederates in the standard format: the final confederates of every open-ended
+    iteration, i.e. what each iteration adds to the ego's buffer with EGO_TEAMMATE=final (with
+    EGO_TEAMMATE=all the buffer also holds their checkpoints, which are not kept).
+    teammate_outs["final_params_conf"]: (num_seeds, num_open_ended_iters, pop, ...)."""
+    if algorithm_config.get("PARTNER_ACTOR_TYPE", "mlp") != "mlp":
+        log.warning("Not saving the ROTATE population: the standard agents format cannot rebuild "
+                    "S5 confederates (PARTNER_ACTOR_TYPE=s5). They remain in saved_train_run.")
+        return
+    # Matches the confederate built in train_persistent (default activation).
+    conf_config = {"FC_HIDDEN_DIM": algorithm_config.get("FC_HIDDEN_DIM", 64)}
+    _, init_conf_params = initialize_actor_with_double_critic(conf_config, env, rng, obs_dim_override=obs_dim)
+    save_population(
+        hydra.core.hydra_config.HydraConfig.get().runtime.output_dir,
+        teammate_outs["final_params_conf"], init_conf_params,
+        {"actor_type": "actor_with_double_critic", "POLICY_INPUT_DIM": obs_dim, **conf_config},
+        labels=[f"it{i}_conf{p}" for i in range(algorithm_config["NUM_OPEN_ENDED_ITERS"])
+                for p in range(algorithm_config["PARTNER_POP_SIZE"])],
+    )

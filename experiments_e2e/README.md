@@ -51,6 +51,13 @@ is every checkpoint of every partner (`p<partner>_c<checkpoint>`), CoMeDi's is t
 BRDiv/LBRDiv's are the confederates. Its crossplay matrix is in `<partners dir>/population_xp/seed_<s>/`, and
 `python -m evaluation.population_xp --agents_dir <any agents dir> --task <task>` computes one for any agents dir.
 
+Open-ended methods save their teammates the same way, in `<train dir>/population/seed_<s>/` (matrix in
+`<train dir>/population_xp/seed_<s>/`, computed after the ego is saved): COLE's is its whole final population
+(`cole<i>`, the ego among them); TrajeDi's every checkpoint of every confederate (`conf<p>_c<checkpoint>`); PAIRED's
+every checkpoint of its confederate (`conf_c<checkpoint>`); ROTATE's and minimax's the final confederates/partners of
+every open-ended iteration (`it<i>_conf<p>` / `it<i>_p<p>`). ROTATE with S5 confederates (`PARTNER_ACTOR_TYPE: s5`)
+saves none: the standard format can't rebuild them. Everything else stays in `saved_train_run`.
+
 ## Results
 
 `results/README.md` summarizes everything: a table of mean and IQM (95% stratified bootstrap CIs, each ego a run,

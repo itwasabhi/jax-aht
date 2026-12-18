@@ -13,13 +13,13 @@ import numpy as np
 import optax
 from flax.training.train_state import TrainState
 
-from agents.initialize_agents import initialize_s5_agent
+from agents.initialize_agents import initialize_actor_with_double_critic, initialize_s5_agent
 from agents.mlp_actor_critic_agent import (
     ActorWithDoubleCriticPolicy,
 )
 from common.plot_utils import get_metric_names, get_stats
 from common.run_episodes import run_episodes
-from common.save_load_utils import save_train_run
+from common.save_load_utils import save_population, save_train_run
 from envs import make_env
 from envs.log_wrapper import LogWrapper
 from marl.ppo_utils import _create_minibatches, unbatchify
@@ -2679,6 +2679,17 @@ def run_trajedi(config, wandb_logger):
     # Log metrics
     metric_names = get_metric_names(algorithm_config["ENV_NAME"])
     log_metrics(config, wandb_logger, outs, metric_names)
+
+    # Teammate population in the standard format: every checkpoint of every confederate (the last
+    # checkpoint is the final params). checkpoints_conf: (num_seeds, num_ckpts, pop, ...).
+    # The confederates are ActorWithDoubleCriticPolicy with default activation and hidden dim.
+    _, init_conf_params = initialize_actor_with_double_critic({}, env, eval_rng)
+    save_population(
+        hydra.core.hydra_config.HydraConfig.get().runtime.output_dir,
+        outs["checkpoints_conf"], init_conf_params, {"actor_type": "actor_with_double_critic"},
+        labels=[f"conf{p}_c{c}" for c in range(algorithm_config["NUM_CHECKPOINTS"])
+                for p in range(algorithm_config["PARTNER_POP_SIZE"])],
+    )
 
     ego_agent_config = {**algorithm_config, "actor_type": "s5"}
     return ego_policy, outs["final_params_br"], init_ego_params, ego_agent_config

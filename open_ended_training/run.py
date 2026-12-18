@@ -7,7 +7,10 @@ from omegaconf import OmegaConf
 from common.plot_utils import get_metric_names
 from common.save_load_utils import save_ego
 from common.wandb_visualizations import Logger
+from envs import make_env
+from envs.log_wrapper import LogWrapper
 from evaluation.heldout_runner import log_heldout_metrics, run_heldout_evaluation
+from evaluation.population_xp import run_saved_population_xp
 from open_ended_training.cole import run_cole
 from open_ended_training.open_ended_minimax import run_minimax
 from open_ended_training.paired import run_paired
@@ -60,6 +63,13 @@ def run_training(cfg):
             metric_names,
             ego_as_2d=ego_as_2d,
         )
+
+    # Crossplay matrix of the teammate population the method saved to <run dir>/population/, last so a
+    # failure here costs neither the ego nor its eval. Two-agent crossplay only (no EGO_INDICES).
+    algorithm_config = dict(cfg["algorithm"])
+    if algorithm_config.get("LOG_POPULATION_XP", True) and algorithm_config.get("EGO_INDICES") is None:
+        env = LogWrapper(make_env(algorithm_config["ENV_NAME"], algorithm_config["ENV_KWARGS"]))
+        run_saved_population_xp(savedir, algorithm_config, env, wandb_logger=wandb_logger)
 
     wandb_logger.close()
 

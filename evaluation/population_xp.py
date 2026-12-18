@@ -3,8 +3,9 @@ its ego against.
 
 The folder is in the standard agents-dir format (`common.save_load_utils.save_agents`: `params` with one
 leading agent axis + `agent.yaml`), so this needs no knowledge of the method that made the agents. Every
-teammate generation method saves its population as `<run dir>/population/seed_<s>/` and, unless
-`LOG_POPULATION_XP: false`, writes its matrix to `<run dir>/population_xp/seed_<s>/`.
+teammate generation and open-ended training method saves its teammate population as
+`<run dir>/population/seed_<s>/` and, unless `LOG_POPULATION_XP: false`, writes its matrix to
+`<run dir>/population_xp/seed_<s>/`.
 
     python -m evaluation.population_xp --agents_dir <run dir>/population/seed_0 --task overcooked-v1/cramped_room
 
@@ -164,6 +165,22 @@ def run_population_xp(agents_dir, env, max_steps, out_dir=None, num_eps=16, seed
         wandb_logger.log_xp_matrix(f"PopulationXP/{os.path.basename(out_dir)}", mat,
                                    columns=labels, rows=labels)
     return mat, labels
+
+
+def run_saved_population_xp(savedir, algorithm_config, env, wandb_logger=None):
+    """Crossplay matrix of every `<savedir>/population/seed_<s>/` written by `save_population`, to
+    `<savedir>/population_xp/seed_<s>/`. For scripts that save their population first and evaluate it
+    later (open-ended training). `env` must be LogWrapper-wrapped. Returns the agents dirs evaluated."""
+    pop_root = os.path.join(savedir, POPULATION_DIRNAME)
+    if not os.path.isdir(pop_root):
+        return []
+    dirs = sorted(os.path.join(pop_root, d) for d in os.listdir(pop_root) if d.startswith("seed_"))
+    for d in dirs:
+        run_population_xp(d, env, algorithm_config["ROLLOUT_LENGTH"],
+                          num_eps=algorithm_config.get("POPULATION_XP_EPISODES", 16),
+                          seed=algorithm_config["TRAIN_SEED"], wandb_logger=wandb_logger,
+                          title=f"{algorithm_config.get('ALG', '')} population XP ({os.path.basename(d)})")
+    return dirs
 
 
 def save_and_evaluate_population(savedir, params, policy, agent_config, env, config,

@@ -41,7 +41,7 @@ from agents.population_buffer import BufferedPopulation
 from agents.population_interface import AgentPopulation
 from common.plot_utils import get_metric_names
 from common.run_episodes import run_episodes
-from common.save_load_utils import save_train_run
+from common.save_load_utils import save_population, save_train_run
 from envs import make_env
 from envs.log_wrapper import LogWrapper
 from marl.ppo_utils import Transition, _create_minibatches, unbatchify
@@ -1519,6 +1519,16 @@ def run_cole(config, wandb_logger):
     dummy_env = make_env(algorithm_config["ENV_NAME"], algorithm_config["ENV_KWARGS"])
     ego_policy, init_ego_params = initialize_agent(
         algorithm_config["ACTOR_TYPE"], algorithm_config, dummy_env, eval_rng
+    )
+
+    # Teammate population in the standard format: the whole final COLE population (the ego is one of
+    # its members, see COLE_BEST_AGENT_IDX in the ego spec). out["final_params"]: (num_seeds, pop, ...).
+    pop_size = jax.tree.leaves(out["final_params"])[0].shape[1]
+    save_population(
+        hydra.core.hydra_config.HydraConfig.get().runtime.output_dir,
+        out["final_params"], init_ego_params,
+        {**algorithm_config, "actor_type": algorithm_config["ACTOR_TYPE"]},
+        labels=[f"cole{i}" for i in range(pop_size)],
     )
 
     # Select the best agent from each seed's population using
